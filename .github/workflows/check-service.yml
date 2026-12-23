@@ -1,0 +1,43 @@
+name: Check sign-in cleanup on Android
+on:
+  push:
+    paths:
+      - 'auth/tests/ServiceCheck.java'
+      - 'auth/tests/AndroidManifest.xml'
+      - '.github/workflows/check-service.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build isolated instrumentation APK
+        run: |
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          mkdir -p build/check build/dex
+          javac --release 8 -classpath "$platform" -d build/check auth/{SignInAttempt,AuthWorker,ReturnPage}.java auth/native/*.java auth/tests/ServiceCheck.java
+          d8 --min-api 26 --lib "$platform" --output build/dex build/check/app/calsnap/*/*.class
+          aapt2 link -I "$platform" --manifest auth/tests/AndroidManifest.xml -o build/check.apk
+          zip -jq build/check.apk build/dex/classes.dex
+          keytool -genkeypair -alias check -keyalg RSA -keystore build/check.jks -storepass android -keypass android -dname CN=Emulator -validity 1
+          apksigner sign --ks build/check.jks --ks-pass pass:android build/check.apk
+      - name: Exercise local denial and cancellation on API 35
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager "$image" >/dev/null
+          echo no | avdmanager create avd --name check --package "$image"
+          emulator -avd check -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none >build/emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 360 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -30 build/emulator.log; exit 1; }
+          adb shell input keyevent 82
+          adb install build/check.apk
+          adb shell am instrument -w app.calsnap.test/.ServiceCheck | tee build/result
+          grep -q CLEANUP_OK build/result
+          if adb shell dumpsys activity services app.calsnap.test | grep -q 'ServiceRecord.*LoginService'; then exit 1; fi
