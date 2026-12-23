@@ -3,7 +3,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding
-a=Path('CalSnap-0.6.9.apk').read_bytes()
+a=Path('CalSnap-0.6.10.apk').read_bytes()
 def u(b,i=0,n=4):return int.from_bytes(b[i:i+n],'little')
 def split(b):
  l=u(b);assert len(b)>=4+l
@@ -32,7 +32,7 @@ assert z.read('assets/index.html')==Path('index.html').read_bytes()
 native=z.read('classes2.dex')
 assert native==Path('classes2.dex').read_bytes() and native[:4]==b'dex\n'
 assert u(native,32)==len(native) and u(native,8)==zlib.adler32(native[12:]) and native[12:32]==hashlib.sha1(native[32:]).digest()
-for cls in (b'AccountActivity',b'SignInAttempt',b'Vault',b'Session'):
+for cls in (b'LoginService',b'AccountActivity',b'SignInAttempt',b'Vault',b'Session'):
  assert b'Lapp/calsnap/auth/'+cls+b';' in native
 assert b'CalSnap.Account' in z.read('assets/index.html')
 d=z.read('classes.dex');assert u(d,32)==len(d) and u(d,8)==zlib.adler32(d[12:]) and d[12:32]==hashlib.sha1(d[32:]).digest()
@@ -150,6 +150,8 @@ while ptr<len(x):
   for j in range(u(x,ptr+28,2)):
    n,idx,raw,l,zero,kind,v=struct.unpack_from('<IIIHBBI',x,ptr+36+j*20)
    attrs[values[idx]]=values[v] if kind==3 else v
+  if name=='service':
+   assert attrs=={'name':'app.calsnap.auth.LoginService','exported':0,'foregroundServiceType':2048}
   print(name,attrs)
  if t==259:assert values[u(x,ptr+20)]==stack.pop()
  ptr+=size

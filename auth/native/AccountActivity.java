@@ -5,6 +5,8 @@ import android.content.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.ResultReceiver;
 import android.view.*;
 import android.widget.*;
 import java.util.concurrent.*;
@@ -128,6 +130,8 @@ public final class AccountActivity extends Activity {
         if (generation != id || isFinishing() || isDestroyed()) return;
         page("");
         label(NAMES[choice],18,0xffffffff);
+        if (!test && pending != null)
+            label("Приём ответа активен · порт " + pending.port(),14,0xffccc8dc);
         TextView timer = new TextView(this);
         timer.setTextSize(16);
         timer.setTextColor(0xffd0c3ff);
@@ -160,8 +164,38 @@ public final class AccountActivity extends Activity {
     private void start(JSONObject previous, boolean test) {
         int id = ++generation;
         int choice = selected;
-        int timeout = test ? 20000 : 180000;
         page("Готовим подключение…");
+        if (test) {
+            connect(previous,true,id,choice);
+            return;
+        }
+        Intent service = new Intent(this,LoginService.class);
+        service.putExtra("ready",new ResultReceiver(new Handler(getMainLooper())) {
+            @Override protected void onReceiveResult(int token,Bundle data) {
+                if (generation != id || isFinishing() || isDestroyed()) return;
+                if (token <= 0) {
+                    load("Android не разрешил фоновое ожидание. Повторите вход.");
+                    return;
+                }
+                connect(previous,false,id,choice);
+            }
+        });
+        try {
+            serviceOwner = id;
+            startForegroundService(service);
+        } catch (RuntimeException failed) {
+            load("Не удалось запустить службу входа. Откройте CalSnap и повторите попытку.");
+        }
+    }
+
+    private volatile int serviceOwner = -1;
+    private void stopLogin() {
+        serviceOwner = -1;
+        stopService(new Intent(this,LoginService.class));
+    }
+
+    private void connect(JSONObject previous, boolean test, int id, int choice) {
+        int timeout = test ? 20000 : 150000;
         IO.execute(() -> {
             String error = "Не удалось открыть локальный порт.";
             try (SignInAttempt attempt = new SignInAttempt(vault.host(),
@@ -207,7 +241,10 @@ public final class AccountActivity extends Activity {
                 final String status = (!test && current != null && error.startsWith("Шаг 1"))
                     ? NAMES[choice] + " · " + current.diagnosticCode() + " · Время ожидания истекло. Попробуйте другой браузер." : error;
                 show(id,() -> load(status));
-            } finally { pending = null; }
+            } finally {
+                pending = null;
+                if (!test) runOnUiThread(() -> { if (serviceOwner == id) stopLogin(); });
+            }
         });
     }
 
@@ -228,6 +265,7 @@ public final class AccountActivity extends Activity {
 
     private void cancel() {
         ++generation;
+        stopLogin();
         SignInAttempt a = pending;
         if (a != null) try { a.close(); } catch (Exception ignored) {}
     }

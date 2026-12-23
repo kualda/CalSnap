@@ -44,6 +44,7 @@ public final class SignInAttempt implements Closeable {
             + (registered == null ? "&agent_name_hint=CalSnap" : ""));
     }
 
+    int port() { return listener.getLocalPort(); }
     public URI browserUri() { return browser; }
     @Override public void close() throws IOException { listener.close(); }
 

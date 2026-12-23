@@ -39,6 +39,7 @@ public final class SignInTest {
         try (SignInAttempt a = new SignInAttempt(INSTALL, saved, 5000)) {
             Map<String,String> q = decode(a.browserUri().getRawQuery());
             URI url = URI.create(q.get("redirect_uri"));
+            check(a.port() == url.getPort());
             check("127.0.0.1".equals(url.getHost()) && "/auth/callback".equals(url.getPath()));
             check(("urn:uuid:" + INSTALL).equals(q.get("ext_agent_host_id")));
             check(saved == null ? "CalSnap".equals(q.get("agent_name_hint")) : !q.containsKey("agent_name_hint"));

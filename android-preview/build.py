@@ -18,7 +18,7 @@ def pool(strings):
   offsets.append(len(b));b+=H(len(name))+name.encode('utf-16le')+H(0)
  return chunk(1,I(len(strings),0,0,28+4*len(strings),0),I(*offsets)+pad(b))
 def manifest():
- ids={'theme':0x01010000,'label':0x01010001,'name':0x01010003,'exported':0x01010010,'authorities':0x01010018,'grantUriPermissions':0x0101001b,'minSdkVersion':0x0101020c,'versionCode':0x0101021b,'versionName':0x0101021c,'targetSdkVersion':0x01010270,'allowBackup':0x01010280,'usesCleartextTraffic':0x010104ec,'enableOnBackInvokedCallback':0x0101066c}
+ ids={'theme':0x01010000,'label':0x01010001,'name':0x01010003,'exported':0x01010010,'authorities':0x01010018,'grantUriPermissions':0x0101001b,'minSdkVersion':0x0101020c,'versionCode':0x0101021b,'versionName':0x0101021c,'targetSdkVersion':0x01010270,'allowBackup':0x01010280,'usesCleartextTraffic':0x010104ec,'foregroundServiceType':0x01010599,'enableOnBackInvokedCallback':0x0101066c}
  ss=list(ids)
  def idx(x):
   if x not in ss:ss.append(x)
@@ -37,11 +37,12 @@ def manifest():
  intent=tag('intent-filter',{},tag('action',{'name':'android.intent.action.MAIN'})+tag('category',{'name':'android.intent.category.LAUNCHER'}))
  activity=tag('activity',{'name':pkg+'.MainActivity','exported':True},intent)
  activity+=tag('activity',{'name':'app.calsnap.auth.AccountActivity','exported':False})
+ activity+=tag('service',{'name':'app.calsnap.auth.LoginService','exported':False,'foregroundServiceType':(17,0x800)})
  activity+=tag('provider',{'name':pkg+'.ShotProvider','authorities':pkg+'.shot','exported':False,'grantUriPermissions':True})
  app=tag('application',{'theme':(1,0x01030006),'label':'CalSnap','allowBackup':False,'usesCleartextTraffic':False,'enableOnBackInvokedCallback':False},activity)
  sdk=tag('uses-sdk',{'minSdkVersion':26,'targetSdkVersion':34})
- sdk+=b''.join(tag('uses-permission',{'name':'android.permission.'+k}) for k in ['CAMERA','INTERNET'])
- body=tag('manifest',{'package':pkg,'versionCode':609,'versionName':'0.6.9'},sdk+app)
+ sdk+=b''.join(tag('uses-permission',{'name':'android.permission.'+k}) for k in ['CAMERA','INTERNET','FOREGROUND_SERVICE'])
+ body=tag('manifest',{'package':pkg,'versionCode':610,'versionName':'0.6.10'},sdk+app)
  return chunk(3,b'',pool(ss)+chunk(0x180,b'',I(*ids.values()))+node(0x100,I(pre,ns))+body+node(0x101,I(pre,ns)))
 def dex():
  A='Landroid/app/Activity;';M='L'+pkg.replace('.','/')+'/MainActivity;'
@@ -79,7 +80,7 @@ def dex():
  ask=method(A,'requestPermissions',V,arr,'I')
  reply=method(M,'onRequestPermissionsResult',V,'I',arr,'[I')
  agent=method(S,'setUserAgentString',V,T)
- ua='CalSnap/0.6.9 (Android; app.calsnap.community)'
+ ua='CalSnap/0.6.10 (Android; app.calsnap.community)'
  video='android.webkit.resource.VIDEO_CAPTURE';cam='android.permission.CAMERA'
  signal='CalSnap.Camera';callback='window.cameraReady && window.cameraReady()'
  # System camera writes a full-size JPEG to a single private cache file.
@@ -363,5 +364,5 @@ if __name__=='__main__':
  with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
   z.writestr('AndroidManifest.xml',manifest());z.writestr('classes.dex',dex());z.write('index.html','assets/index.html')
   z.write('classes2.dex','classes2.dex')
- out=sign(buf.getvalue());Path('CalSnap-0.6.9.apk').write_bytes(out)
+ out=sign(buf.getvalue());Path('CalSnap-0.6.10.apk').write_bytes(out)
  print(len(out),len(dex()))
