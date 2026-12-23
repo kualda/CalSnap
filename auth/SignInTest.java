@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 
 public final class SignInTest {
     static final UUID INSTALL = UUID.randomUUID();
-    static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    static final ThreadPoolExecutor WORKER = AuthWorker.create();
 
     static Map<String,String> decode(String form) throws IOException {
         Map<String,String> data = new HashMap<>();
@@ -31,7 +31,38 @@ public final class SignInTest {
             BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             check(reader.readLine().startsWith(success ? "HTTP/1.1 200" : "HTTP/1.1 400"));
             String line;
-            while ((line = reader.readLine()) != null) check(!line.contains("exampleCode"));
+            StringBuilder page = new StringBuilder();
+            while ((line = reader.readLine()) != null) page.append(line);
+            String html = page.toString();
+            check(!html.contains("exampleCode") && !html.contains("?state=") && !html.contains("client_id"));
+            check(html.contains("text/html") && html.contains("Cache-Control: no-store"));
+            check(html.contains("default-src 'none'") && html.contains("history.replaceState"));
+            check(html.contains("CalSnap") && !html.contains("https://"));
+        }
+    }
+
+    static void closed(int port) throws Exception {
+        try (Socket retry = new Socket()) {
+            retry.connect(new InetSocketAddress("127.0.0.1",port),500);
+            throw new AssertionError("Listener survived attempt");
+        } catch (ConnectException refused) { /* expected */ }
+    }
+
+    static void cancelPartial() throws Exception {
+        try (SignInAttempt a = new SignInAttempt(INSTALL,null);
+             Socket partial = new Socket("127.0.0.1",a.port())) {
+            int port = a.port();
+            Future<SignInAttempt.Exchange> result = WORKER.submit(a::await);
+            partial.getOutputStream().write("GET /auth".getBytes(StandardCharsets.US_ASCII));
+            for (int i=0; i<100 && a.diagnosticCode().equals("B0"); i++) Thread.sleep(5);
+            check(a.diagnosticCode().equals("B1"));
+            a.close();
+            try { result.get(1,TimeUnit.SECONDS); throw new AssertionError(); }
+            catch (ExecutionException e) { check(e.getCause() instanceof SocketException); }
+            closed(port);
+            partial.setSoTimeout(500);
+            try { check(partial.getInputStream().read() == -1); }
+            catch (SocketException reset) { /* also closed */ }
         }
     }
 
@@ -72,6 +103,7 @@ public final class SignInTest {
                 check(expected == null && e.getCause() instanceof SignInAttempt.Rejected);
                 check(((SignInAttempt.Rejected)e.getCause()).denied == suffix.contains("access_denied"));
             }
+            closed(url.getPort());
             try { a.await(); throw new AssertionError(); } catch (IllegalStateException ok) {}
         }
     }
@@ -85,6 +117,7 @@ public final class SignInTest {
                 request(u,u.getPath()+"?check=wrong",u.getAuthority(),false);
                 request(u,u.getPath()+"?"+u.getQuery(),u.getAuthority(),true);
                 f.get(3,TimeUnit.SECONDS);
+                closed(u.getPort());
                 try { probe.await(); throw new AssertionError(); } catch (IllegalStateException ok) {}
             }
             scenario(null, "&client_id=issued", "issued");
@@ -102,11 +135,19 @@ public final class SignInTest {
                 for (String k : Arrays.asList("state", "nonce", "code_challenge"))
                     check(!decode(a.browserUri().getRawQuery()).get(k).equals(decode(b.browserUri().getRawQuery()).get(k)));
                 Future<SignInAttempt.Exchange> cancelled = WORKER.submit(b::await);
+                int portA=a.port(), portB=b.port();
                 b.close();
                 try { cancelled.get(3, TimeUnit.SECONDS); throw new AssertionError(); }
                 catch (ExecutionException e) { check(e.getCause() instanceof SocketException); }
                 try { a.await(); throw new AssertionError(); } catch (SocketTimeoutException ok) {}
+                closed(portA);
+                closed(portB);
             }
+            cancelPartial();
+            for (int i=0;i<60 && WORKER.getPoolSize()>0;i++) Thread.sleep(50);
+            check(WORKER.getPoolSize()==0);
+            check(WORKER.submit(() -> 7).get(1,TimeUnit.SECONDS)==7);
+            System.out.println("OK: port closure on success, error, denial, cancellation, timeout, partial read; idle worker released and restarted");
             System.out.println("OK: loopback, registration, reauthorization, denial, validation, cancellation, timeout, scope");
         } finally { WORKER.shutdownNow(); }
     }

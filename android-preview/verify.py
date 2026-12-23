@@ -3,7 +3,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding
-a=Path('CalSnap-0.6.10.apk').read_bytes()
+a=Path('CalSnap-0.6.11.apk').read_bytes()
 def u(b,i=0,n=4):return int.from_bytes(b[i:i+n],'little')
 def split(b):
  l=u(b);assert len(b)>=4+l

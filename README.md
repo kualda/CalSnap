@@ -1,6 +1,6 @@
 # CalSnap
 
-Дневник питания для Android с русским интерфейсом. Текущая версия 0.6.10.
+Дневник питания для Android с русским интерфейсом. Текущая версия 0.6.11.
 
 - Дневная цель и прогресс по калориям, белкам, жирам и углеводам.
 - Личный каталог продуктов и рецептов, избранное и повтор блюд.
@@ -15,7 +15,7 @@
 python -m pip install -r requirements.txt
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p build/native build/dex
-javac --release 8 -cp "$platform" -d build/native auth/SignInAttempt.java auth/native/*.java
+javac --release 8 -cp "$platform" -d build/native auth/SignInAttempt.java auth/AuthWorker.java auth/ReturnPage.java auth/native/*.java
 "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 --lib "$platform" --output build/dex build/native/app/calsnap/auth/*.class
 cp build/dex/classes.dex android-preview/classes2.dex
 cd android-preview
@@ -24,7 +24,7 @@ python build.py
 python verify.py
 ```
 
-Результат — файл `android-preview/CalSnap-0.6.10.apk` с идентификатором `app.calsnap.community`. Минимальная версия Android — 8.0. Сборка экспериментальная. Скрипт compose.py объединяет интерфейс и модуль профиля из stage2. Скрипт build.py формирует манифест, DEX и подписанный APK без Android Studio. Проверка структуры и подписи не заменяет тест на телефоне.
+Результат — файл `android-preview/CalSnap-0.6.11.apk` с идентификатором `app.calsnap.community`. Минимальная версия Android — 8.0. Сборка экспериментальная. Скрипт compose.py объединяет интерфейс и модуль профиля из stage2. Скрипт build.py формирует манифест, DEX и подписанный APK без Android Studio. Проверка структуры и подписи не заменяет тест на телефоне.
 
 При первой сборке создаются локальные файлы `.signing.pem` и `signer.der`. Для следующих обновлений сохраните их в защищённом месте. Закрытый ключ хранится без парольного шифрования. Не передавайте его другим людям и не добавляйте в Git. Самостоятельная сборка устанавливается отдельно от первоначальной тестовой версии и не получает доступ к её данным.
 

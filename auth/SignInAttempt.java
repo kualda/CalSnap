@@ -15,6 +15,7 @@ public final class SignInAttempt implements Closeable {
     private static final String PATH = "/auth/callback";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final ServerSocket listener;
+    private volatile Socket active;
     private final AtomicBoolean started = new AtomicBoolean();
     private final String state = random(), nonce = random(), verifier = random();
     private final String registered, authority, redirect;
@@ -46,7 +47,13 @@ public final class SignInAttempt implements Closeable {
 
     int port() { return listener.getLocalPort(); }
     public URI browserUri() { return browser; }
-    @Override public void close() throws IOException { listener.close(); }
+    @Override public void close() throws IOException {
+        try { listener.close(); }
+        finally {
+            Socket client = active;
+            if (client != null) client.close();
+        }
+    }
 
     public static final class Exchange {
         public final String clientId, expectedNonce;
@@ -106,17 +113,21 @@ public final class SignInAttempt implements Closeable {
             while (!listener.isClosed()) {
                 listener.setSoTimeout(remaining(deadline));
                 try (Socket client = listener.accept()) {
+                    active = client;
+                    if (listener.isClosed()) throw new SocketException();
                     observe(1);
                     Exchange exchange;
                     try {
                         String target = readRequest(client);
                         if (diagnostic && probe.equals(target)) {
                             remaining(deadline);
-                            reply(client,true,"Связь с CalSnap работает. Вернитесь в приложение.");
+                            listener.close();
+                            reply(client,true,true);
                             return null;
                         }
                         exchange = diagnostic ? null : parse(target);
                     } catch (Rejected e) {
+                        listener.close();
                         reply(client, false);
                         throw e;
                     } catch (IOException | IllegalArgumentException malformed) {
@@ -131,9 +142,10 @@ public final class SignInAttempt implements Closeable {
                     }
                     remaining(deadline);
                     if (listener.isClosed()) throw new SocketException();
+                    listener.close();
                     reply(client, true);
                     return exchange;
-                }
+                } finally { active = null; }
             }
             throw new SocketException();
         } finally {
@@ -211,15 +223,11 @@ public final class SignInAttempt implements Closeable {
     }
 
     private static void reply(Socket client, boolean ok) {
-        reply(client,ok,ok ? "Ответ получен. Вернитесь в CalSnap для проверки аккаунта." :
-            "Вход не завершён. Вернитесь в CalSnap.");
+        reply(client,ok,false);
     }
 
-    private static void reply(Socket client, boolean ok, String body) {
-        String response = "HTTP/1.1 " + (ok ? "200 OK" : "400 Bad Request")
-            + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close"
-            + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body;
-        try { client.getOutputStream().write(response.getBytes(StandardCharsets.UTF_8)); }
+    private static void reply(Socket client, boolean ok, boolean diagnostic) {
+        try { client.getOutputStream().write(ReturnPage.response(ok,diagnostic)); }
         catch (IOException ignored) { /* Browser disconnected. */ }
     }
 

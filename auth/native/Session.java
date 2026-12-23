@@ -83,6 +83,7 @@ final class Session {
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
+            c.setRequestProperty("Connection","close");
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
             c.setRequestProperty("Accept","application/json");
@@ -125,7 +126,7 @@ final class Session {
         require(seconds > 0 && seconds < Long.MAX_VALUE-received);
         JSONObject result = new JSONObject();
         result.put("client_id",id).put("sub",field(claims,"sub"))
-              .put("expires",received+seconds).put("scope",field(tokens,"scope"))
+              .put("connected",received).put("expires",received+seconds).put("scope",field(tokens,"scope"))
               .put("access_token",field(tokens,"access_token")).put("id_token",field(tokens,"id_token"));
         if (tokens.has("refresh_token")) result.put("refresh_token",field(tokens,"refresh_token"));
         if (claims.opt("email") instanceof String) result.put("email",claims.get("email"));

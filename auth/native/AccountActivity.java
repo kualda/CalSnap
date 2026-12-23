@@ -14,15 +14,11 @@ import java.util.concurrent.*;
 import org.json.JSONObject;
 
 public final class AccountActivity extends Activity {
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = AuthWorker.create();
     private Vault vault;
     private LinearLayout panel;
     private volatile SignInAttempt pending;
     private volatile int generation;
-    private static final String[] NAMES = {"Google Chrome","Samsung Internet","Браузер по умолчанию"};
-    private static final String[] PACKAGES = {"com.android.chrome","com.sec.android.app.sbrowser",null};
-    private int selected = 0;
-
     public static void open(Activity source, String title) {
         if ("CalSnap.Account".equals(title))
             source.startActivity(new Intent(source,AccountActivity.class));
@@ -71,7 +67,7 @@ public final class AccountActivity extends Activity {
     }
     private void page(String message) {
         panel.removeAllViews();
-        label("CalSnap  /  Аккаунт",23,0xfffcfaff);
+        label("Подключение ChatGPT",23,0xfffcfaff);
         if (!message.isEmpty()) label(message,16,0xffd0c3ff);
     }
     private void show(int id,Runnable action) {
@@ -97,41 +93,64 @@ public final class AccountActivity extends Activity {
 
     private void render(JSONObject saved,String message) {
         page(message);
-        if (saved != null) {
-            label("Аккаунт ChatGPT",19,0xffffffff);
+        if (saved == null) {
+            label("Войдите через браузер и разрешите CalSnap использовать лимит вашего плана ChatGPT.",16,0xffccc8dc);
+            button("Continue with ChatGPT",0xff785de8,() -> start(null));
+        } else {
             boolean valid = saved.optLong("expires") > System.currentTimeMillis()/1000;
-            label(!valid ? "Срок доступа истёк. Войдите повторно." :
-                  SignInAttempt.permitsPlan(saved.optString("scope")) ?
-                  "Разрешение на использование лимита получено." :
-                  "Вход выполнен. Доступ к лимиту плана не предоставлен.",16,0xffccc8dc);
+            boolean allowed = SignInAttempt.permitsPlan(saved.optString("scope"));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(18),dp(18),dp(18),dp(18));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xff302d42);
+            bg.setCornerRadius(dp(20));
+            card.setBackground(bg);
+            panel.addView(card);
+            row(card,valid ? "●  Аккаунт подключён" : "●  Войдите повторно",17,valid ? 0xff7ee3bf : 0xffffc477);
+            String mail = saved.optString("email","").trim();
+            int split = mail.lastIndexOf('@');
+            if (split > 0) {
+                String masked = mail.substring(0,mail.offsetByCodePoints(0,1))+"•••"+mail.substring(split);
+                TextView email = row(card,masked,19,0xffffffff);
+                email.setTextDirection(View.TEXT_DIRECTION_LTR);
+                TextView reveal = row(card,"Показать почту",15,0xffc6b7ff);
+                reveal.setMinHeight(dp(44));
+                reveal.setGravity(Gravity.CENTER_VERTICAL);
+                reveal.setOnClickListener(v -> {
+                    boolean show = !mail.contentEquals(email.getText());
+                    email.setText(show ? mail : masked);
+                    reveal.setText(show ? "Скрыть почту" : "Показать почту");
+                });
+            }
+            row(card,"Лимит плана ChatGPT",14,0xffb7b2cc);
+            row(card,!valid ? "Доступ истёк" : allowed ? "Использование разрешено" : "Разрешение не выдано",16,0xfffcfaff);
+            long last = saved.optLong("connected",0);
+            if (last > 0) {
+                String when = new java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm",java.util.Locale.getDefault())
+                    .format(new java.util.Date(last*1000));
+                row(card,"Последний вход · "+when,14,0xffb7b2cc);
+            }
+            button("Войти повторно",valid ? 0xff403c53 : 0xff785de8,() -> start(saved));
+            button("Отключить ChatGPT",0xff703950,() -> disconnect(saved));
         }
-        label("Тест входа через браузер. CalSnap запросит разрешение использовать лимит вашего плана. В этой версии фотографии и дневник не отправляются, запросы к моделям не выполняются.",16,0xffccc8dc);
-        RadioGroup browsers = new RadioGroup(this);
-        for (int i=0; i<NAMES.length; i++) {
-            final int choice = i;
-            String name = NAMES[choice];
-            RadioButton option = new RadioButton(this);
-            option.setText(name);
-            option.setTextColor(0xfff0ecff);
-            option.setId(View.generateViewId());
-
-            browsers.addView(option);
-            option.setChecked(selected == choice);
-            option.setOnCheckedChangeListener((btn,checked) -> { if (checked) selected = choice; });
-        }
-        panel.addView(browsers);
-        button(saved == null ? "Continue with ChatGPT" : "Войти повторно",0xff6650c4,() -> start(saved,false));
-        button("Проверить связь с браузером",0xff403c53,() -> start(null,true));
-        if (saved != null) button("Отключить ChatGPT",0xff873f56,() -> disconnect(saved));
+        label("В этой версии CalSnap не отправляет фотографии и дневник в ChatGPT.",15,0xffb7b2cc);
         button("В дневник",0xff403c53,this::finish);
     }
 
-    private void waiting(int id, boolean test, long until, JSONObject previous, int choice) {
+    private TextView row(LinearLayout card,String value,int size,int color) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setPadding(0,dp(5),0,dp(5));
+        card.addView(t);
+        return t;
+    }
+
+    private void waiting(int id, long until) {
         if (generation != id || isFinishing() || isDestroyed()) return;
         page("");
-        label(NAMES[choice],18,0xffffffff);
-        if (!test && pending != null)
-            label("Приём ответа активен · порт " + pending.port(),14,0xffccc8dc);
         TextView timer = new TextView(this);
         timer.setTextSize(16);
         timer.setTextColor(0xffd0c3ff);
@@ -141,61 +160,50 @@ public final class AccountActivity extends Activity {
                 SignInAttempt current = pending;
                 if (id != generation || pendingClosed || current == null || isDestroyed()) return;
                 long left = Math.max(0,until-android.os.SystemClock.elapsedRealtime());
-                timer.setText((test ? "Тест · " : "Шаг 1 из 3 · ") + "Ждём ответ браузера · " + ((left+999)/1000) + " с" + (test ? "" : "\n\n"+current.diagnosticText()));
+                timer.setText("Ждём ответ браузера · " + ((left+999)/1000) + " с");
                 if (left > 0) timer.postDelayed(this,1000);
             }
         };
         countdown.run();
-        label(test ? "Откроется локальная страница без входа в аккаунт. Затем вернитесь в CalSnap." :
-            "Если разрешение зависло, сообщите код B0–B5. Можно начать новую попытку в другом браузере.",16,0xffccc8dc);
-        if (!test) {
-            int alternative = choice == 0 ? 1 : 0;
-            button("Повторить через " + NAMES[alternative],0xff6650c4,() -> {
-                cancel();
-                selected = alternative;
-                start(previous,false);
-            });
-        }
+        label("Завершите вход в браузере и вернитесь в CalSnap.",16,0xffccc8dc);
         button("Отменить",0xff403c53,() -> { cancel(); load("Попытка отменена."); });
     }
 
     private volatile boolean pendingClosed;
 
-    private void start(JSONObject previous, boolean test) {
+    private void start(JSONObject previous) {
         int id = ++generation;
-        int choice = selected;
         page("Готовим подключение…");
-        if (test) {
-            connect(previous,true,id,choice);
-            return;
-        }
         Intent service = new Intent(this,LoginService.class);
         service.putExtra("ready",new ResultReceiver(new Handler(getMainLooper())) {
             @Override protected void onReceiveResult(int token,Bundle data) {
                 if (generation != id || isFinishing() || isDestroyed()) return;
                 if (token <= 0) {
+                    stopLogin();
                     load("Android не разрешил фоновое ожидание. Повторите вход.");
                     return;
                 }
-                connect(previous,false,id,choice);
+                connect(previous,id);
             }
         });
         try {
             serviceOwner = id;
             startForegroundService(service);
         } catch (RuntimeException failed) {
+            stopLogin();
             load("Не удалось запустить службу входа. Откройте CalSnap и повторите попытку.");
         }
     }
 
     private volatile int serviceOwner = -1;
     private void stopLogin() {
+        if (serviceOwner < 0) return;
         serviceOwner = -1;
         stopService(new Intent(this,LoginService.class));
     }
 
-    private void connect(JSONObject previous, boolean test, int id, int choice) {
-        int timeout = test ? 20000 : 150000;
+    private void connect(JSONObject previous, int id) {
+        int timeout = 150000;
         IO.execute(() -> {
             String error = "Не удалось открыть локальный порт.";
             try (SignInAttempt attempt = new SignInAttempt(vault.host(),
@@ -203,23 +211,14 @@ public final class AccountActivity extends Activity {
                 pending = attempt;
                 pendingClosed = false;
                 if (generation != id) return;
-                Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(
-                    (test ? attempt.probeUri() : attempt.browserUri()).toString()));
+                Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(attempt.browserUri().toString()));
                 browser.addCategory(Intent.CATEGORY_BROWSABLE);
-                if (PACKAGES[choice] != null) browser.setPackage(PACKAGES[choice]);
                 browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                error = NAMES[choice] + " не открылся. Выберите другой браузер.";
+                error = "Не удалось открыть браузер.";
                 startActivity(browser);
                 long until = android.os.SystemClock.elapsedRealtime()+timeout;
-                show(id,() -> waiting(id,test,until,previous,choice));
-                error = test ? "Тест · Браузер не вернулся в приложение. Попробуйте другой браузер." :
-                    "Шаг 1 · CalSnap не получил ответ браузера. Проверьте связь и повторите вход.";
-                if (test) {
-                    attempt.awaitProbe();
-                    pendingClosed = true;
-                    show(id,() -> load("Браузер связался с CalSnap. Это проверка связи без входа в аккаунт."));
-                    return;
-                }
+                show(id,() -> waiting(id,until));
+                error = "Шаг 1 · Не удалось получить ответ браузера.";
                 SignInAttempt.Exchange x = attempt.await();
                 pendingClosed = true;
                 if (generation != id) return;
@@ -233,17 +232,17 @@ public final class AccountActivity extends Activity {
                 show(id,() -> page("Шаг 3 из 3 · Сохраняем подключение…"));
                 error = "Шаг 3 · Не удалось сохранить подключение на устройстве.";
                 vault.save(record);
-                show(id,() -> load("Аккаунт подтверждён."));
+                show(id,() -> load(""));
             } catch (SignInAttempt.Rejected e) {
                 show(id,() -> load(e.denied ? "Вы отказали в доступе." : "Ответ авторизации отклонён."));
             } catch (Exception e) {
                 SignInAttempt current = pending;
-                final String status = (!test && current != null && error.startsWith("Шаг 1"))
-                    ? NAMES[choice] + " · " + current.diagnosticCode() + " · Время ожидания истекло. Попробуйте другой браузер." : error;
+                final String status = (current != null && error.startsWith("Шаг 1"))
+                    ? current.diagnosticCode() + " · Не удалось получить ответ браузера. Повторите вход." : error;
                 show(id,() -> load(status));
             } finally {
                 pending = null;
-                if (!test) runOnUiThread(() -> { if (serviceOwner == id) stopLogin(); });
+                runOnUiThread(() -> { if (serviceOwner == id) stopLogin(); });
             }
         });
     }

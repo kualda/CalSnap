@@ -47,7 +47,7 @@ public class SessionTest {
         JSONObject t = new JSONObject().put("access_token","fake").put("id_token",jwt)
             .put("expires_in",3600).put("token_type","Bearer").put("scope","openid");
         JSONObject record = Session.record(t,claims,"client",100);
-        if (record.getLong("expires") != 3700 || SignInAttempt.permitsPlan(record.getString("scope")))
+        if (record.getLong("connected") != 100 || record.getLong("expires") != 3700 || SignInAttempt.permitsPlan(record.getString("scope")))
             throw new AssertionError();
         System.out.println("OK identity, expiry, account binding, signature, plan permission");
     }
