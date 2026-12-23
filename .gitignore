@@ -19,3 +19,4 @@ android-preview/full.js
 android-preview/index.html
 node_modules/
 .venv/
+android-preview/classes2.dex

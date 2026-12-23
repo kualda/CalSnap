@@ -36,11 +36,12 @@ def manifest():
   return node(0x102,head+H(20,20,len(a),0,0,0)+attributes)+kids+node(0x103,head)
  intent=tag('intent-filter',{},tag('action',{'name':'android.intent.action.MAIN'})+tag('category',{'name':'android.intent.category.LAUNCHER'}))
  activity=tag('activity',{'name':pkg+'.MainActivity','exported':True},intent)
+ activity+=tag('activity',{'name':'app.calsnap.auth.AccountActivity','exported':False})
  activity+=tag('provider',{'name':pkg+'.ShotProvider','authorities':pkg+'.shot','exported':False,'grantUriPermissions':True})
  app=tag('application',{'theme':(1,0x01030006),'label':'CalSnap','allowBackup':False,'usesCleartextTraffic':False,'enableOnBackInvokedCallback':False},activity)
  sdk=tag('uses-sdk',{'minSdkVersion':26,'targetSdkVersion':34})
  sdk+=b''.join(tag('uses-permission',{'name':'android.permission.'+k}) for k in ['CAMERA','INTERNET'])
- body=tag('manifest',{'package':pkg,'versionCode':606,'versionName':'0.6.6'},sdk+app)
+ body=tag('manifest',{'package':pkg,'versionCode':607,'versionName':'0.6.7'},sdk+app)
  return chunk(3,b'',pool(ss)+chunk(0x180,b'',I(*ids.values()))+node(0x100,I(pre,ns))+body+node(0x101,I(pre,ns)))
 def dex():
  A='Landroid/app/Activity;';M='L'+pkg.replace('.','/')+'/MainActivity;'
@@ -78,7 +79,7 @@ def dex():
  ask=method(A,'requestPermissions',V,arr,'I')
  reply=method(M,'onRequestPermissionsResult',V,'I',arr,'[I')
  agent=method(S,'setUserAgentString',V,T)
- ua='CalSnap/0.6.6 (Android; app.calsnap.community)'
+ ua='CalSnap/0.6.7 (Android; app.calsnap.community)'
  video='android.webkit.resource.VIDEO_CAPTURE';cam='android.permission.CAMERA'
  signal='CalSnap.Camera';callback='window.cameraReady && window.cameraReady()'
  # System camera writes a full-size JPEG to a single private cache file.
@@ -142,6 +143,7 @@ def dex():
  outCtor=method(Out,'<init>');toBytes=method(Out,'toByteArray','[B')
  encode=method('Landroid/util/Base64;','encodeToString',T,'[B','I')
  concat=method(T,'concat',T,T)
+ account=method('Lapp/calsnap/auth/AccountActivity;','open',V,A,T)
  protos=sorted(set(m[2] for m in methods))
  types=sorted(set(['['+U]+[m[0] for m in methods]+[s for r,ps in protos for s in (r,*ps)]))
  # DEX shorty descriptors use L for every reference, including arrays.
@@ -203,7 +205,7 @@ def dex():
  u+=[0x011a,si('CalSnap.Clean')]+call(0x6e,equals,1,5)+[0x010a]
  jump=len(u);u+=[0x0138,0]+path(2)+call(0x6e,remove,0)+[14]
  u[jump+1]=len(u)-jump
- skips.append(len(u));u+=[0x0038,0,0x021f,ti(M)]+call(0x6e,dispatch,2,5)+[0x001a,si(signal)]+call(0x6e,equals,0,5)+[0x000a]
+ skips.append(len(u));u+=[0x0038,0,0x021f,ti(M)]+call(0x71,account,2,5)+call(0x6e,dispatch,2,5)+[0x001a,si(signal)]+call(0x6e,equals,0,5)+[0x000a]
  skips.append(len(u));u+=[0x0038,0]+single(cam)+[0x1112]+call(0x6e,ask,2,0,1)
  for j in skips:u[j+1]=len(u)-j
  titleCode=code(6,3,3,u+[14])
@@ -360,5 +362,6 @@ if __name__=='__main__':
  buf=io.BytesIO()
  with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED) as z:
   z.writestr('AndroidManifest.xml',manifest());z.writestr('classes.dex',dex());z.write('index.html','assets/index.html')
- out=sign(buf.getvalue());Path('CalSnap-0.6.6.apk').write_bytes(out)
+  z.write('classes2.dex','classes2.dex')
+ out=sign(buf.getvalue());Path('CalSnap-0.6.7.apk').write_bytes(out)
  print(len(out),len(dex()))
