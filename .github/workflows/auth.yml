@@ -1,0 +1,27 @@
+name: Android auth checks
+on:
+  push:
+    paths:
+      - 'auth/**'
+      - '.github/workflows/auth.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test browser return on localhost
+        run: |
+          javac --release 8 -d build/test auth/*.java
+          java -cp build/test app.calsnap.auth.SignInTest
+      - name: Compile native code against Android and generate DEX
+        run: |
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p build/native build/dex
+          javac -source 8 -target 8 -bootclasspath "$platform" -d build/native auth/SignInAttempt.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 --lib "$platform" --output build/dex build/native/app/calsnap/auth/*.class
+          test -s build/dex/classes.dex

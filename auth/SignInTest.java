@@ -1,0 +1,96 @@
+package app.calsnap.auth;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+public final class SignInTest {
+    static final UUID INSTALL = UUID.randomUUID();
+    static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+
+    static Map<String,String> decode(String form) throws IOException {
+        Map<String,String> data = new HashMap<>();
+        for (String item : form.split("&")) {
+            String[] pair = item.split("=", 2);
+            data.put(pair[0], URLDecoder.decode(pair[1], "UTF-8"));
+        }
+        return data;
+    }
+
+    static void check(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+
+    static void request(URI url, String path, String host, boolean success) throws IOException {
+        try (Socket s = new Socket(url.getHost(), url.getPort())) {
+            s.setSoTimeout(3000);
+            String req = "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n\r\n";
+            s.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
+            BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+            check(reader.readLine().startsWith(success ? "HTTP/1.1 200" : "HTTP/1.1 400"));
+            String line;
+            while ((line = reader.readLine()) != null) check(!line.contains("exampleCode"));
+        }
+    }
+
+    static void scenario(String saved, String suffix, String expected) throws Exception {
+        try (SignInAttempt a = new SignInAttempt(INSTALL, saved, 5000)) {
+            Map<String,String> q = decode(a.browserUri().getRawQuery());
+            URI url = URI.create(q.get("redirect_uri"));
+            check("127.0.0.1".equals(url.getHost()) && "/auth/callback".equals(url.getPath()));
+            check(("urn:uuid:" + INSTALL).equals(q.get("ext_agent_host_id")));
+            check(saved == null ? "CalSnap".equals(q.get("agent_name_hint")) : !q.containsKey("agent_name_hint"));
+            check((saved == null ? "dynamic_agent_client" : saved).equals(q.get("client_id")));
+            check("S256".equals(q.get("code_challenge_method")) && !q.containsKey("code_verifier"));
+            Future<SignInAttempt.Exchange> result = WORKER.submit(a::await);
+            String path = url.getPath() + "?state=" + q.get("state") + "&code=exampleCode%2B%3D" + suffix;
+            request(url, "/other" + path, url.getAuthority(), false);
+            request(url, path, "localhost", false);
+            request(url, path + "&%73tate=again", url.getAuthority(), false);
+            request(url, path.replace(q.get("state"), "bad"), url.getAuthority(), false);
+            request(url, path, url.getAuthority(), expected != null);
+            try {
+                SignInAttempt.Exchange x = result.get(3, TimeUnit.SECONDS);
+                check(expected != null && expected.equals(x.clientId) && q.get("nonce").equals(x.expectedNonce));
+                Map<String,String> body = decode(new String(x.takeForm(), StandardCharsets.US_ASCII));
+                check(expected.equals(body.get("client_id")) && "exampleCode+=".equals(body.get("code")));
+                check(q.get("redirect_uri").equals(body.get("redirect_uri")));
+                check(q.get("resource").equals(body.get("resource")) && !body.containsKey("client_secret"));
+                check(SignInAttempt.challenge(body.get("code_verifier")).equals(q.get("code_challenge")));
+                try { x.takeForm(); throw new AssertionError(); } catch (IllegalStateException ok) {}
+            } catch (ExecutionException e) {
+                check(expected == null && e.getCause() instanceof SignInAttempt.Rejected);
+                check(((SignInAttempt.Rejected)e.getCause()).denied == suffix.contains("access_denied"));
+            }
+            try { a.await(); throw new AssertionError(); } catch (IllegalStateException ok) {}
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        try {
+            scenario(null, "&client_id=issued", "issued");
+            scenario("issued", "", "issued");
+            scenario("issued", "&client_id=issued", "issued");
+            scenario("issued", "&client_id=other", null);
+            scenario(null, "", null);
+            scenario(null, "&client_id=dynamic_agent_client", null);
+            scenario(null, "&client_id=issued&error=access_denied", null);
+            scenario(null, "&client_id=issued&iss=invalid", null);
+            check(SignInAttempt.permitsPlan("openid chatgpt.tokens.use.direct email"));
+            check(!SignInAttempt.permitsPlan(null) && !SignInAttempt.permitsPlan("chatgpt.tokens.use.direct.extra"));
+            try (SignInAttempt a = new SignInAttempt(INSTALL, null, 50);
+                 SignInAttempt b = new SignInAttempt(INSTALL, null)) {
+                for (String k : Arrays.asList("state", "nonce", "code_challenge"))
+                    check(!decode(a.browserUri().getRawQuery()).get(k).equals(decode(b.browserUri().getRawQuery()).get(k)));
+                Future<SignInAttempt.Exchange> cancelled = WORKER.submit(b::await);
+                b.close();
+                try { cancelled.get(3, TimeUnit.SECONDS); throw new AssertionError(); }
+                catch (ExecutionException e) { check(e.getCause() instanceof SocketException); }
+                try { a.await(); throw new AssertionError(); } catch (SocketTimeoutException ok) {}
+            }
+            System.out.println("OK: loopback, registration, reauthorization, denial, validation, cancellation, timeout, scope");
+        } finally { WORKER.shutdownNow(); }
+    }
+}

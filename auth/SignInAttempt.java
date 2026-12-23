@@ -1,0 +1,204 @@
+package app.calsnap.auth;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** One OSS authorization attempt. Native code only. Never log URLs or form bodies. */
+public final class SignInAttempt implements Closeable {
+    private static final String INITIAL = "dynamic_agent_client";
+    private static final String RESOURCE = "https://api.openai.com/v1";
+    private static final String PATH = "/auth/callback";
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final ServerSocket listener;
+    private final AtomicBoolean started = new AtomicBoolean();
+    private final String state = random(), nonce = random(), verifier = random();
+    private final String registered, authority, redirect;
+    private final URI browser;
+    private final long deadline;
+
+    /** Supply a persistent, installation-specific UUID and null for first registration. */
+    public SignInAttempt(UUID installation, String issuedId) throws IOException {
+        this(installation, issuedId, 180000);
+    }
+
+    SignInAttempt(UUID installation, String issuedId, int timeoutMs) throws IOException {
+        Objects.requireNonNull(installation);
+        if (issuedId != null && !validId(issuedId)) throw new IllegalArgumentException();
+        registered = issuedId;
+        deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+        authority = "127.0.0.1:" + listener.getLocalPort();
+        redirect = "http://" + authority + PATH;
+        browser = URI.create("https://auth.openai.com/api/accounts/authorize?" +
+            form("client_id", registered == null ? INITIAL : registered,
+                 "ext_agent_host_id", "urn:uuid:" + installation,
+                 "response_type", "code", "redirect_uri", redirect,
+                 "scope", "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
+                 "resource", RESOURCE, "state", state, "nonce", nonce,
+                 "code_challenge_method", "S256", "code_challenge", challenge(verifier))
+            + (registered == null ? "&agent_name_hint=CalSnap" : ""));
+    }
+
+    public URI browserUri() { return browser; }
+    @Override public void close() throws IOException { listener.close(); }
+
+    public static final class Exchange {
+        public final String clientId, expectedNonce;
+        private final String body;
+        private final AtomicBoolean used = new AtomicBoolean();
+
+        private Exchange(SignInAttempt attempt, String id, String code) throws IOException {
+            clientId = id;
+            expectedNonce = attempt.nonce;
+            body = form("grant_type", "authorization_code", "client_id", id,
+                        "code", code, "code_verifier", attempt.verifier,
+                        "redirect_uri", attempt.redirect, "resource", RESOURCE);
+        }
+
+        /** POST only to this endpoint. Redirects must be disabled. */
+        public static final String ENDPOINT = "https://auth.openai.com/api/accounts/oauth/token";
+        public byte[] takeForm() {
+            if (!used.compareAndSet(false, true)) throw new IllegalStateException();
+            return body.getBytes(StandardCharsets.US_ASCII);
+        }
+    }
+
+    /** Only call with scope from a validated token response, never from the browser. */
+    public static boolean permitsPlan(String granted) {
+        return granted != null && Arrays.asList(granted.split(" ")).contains("chatgpt.tokens.use.direct");
+    }
+
+    public static final class Rejected extends IOException {
+        public final boolean denied;
+        private Rejected(boolean denied) { this.denied = denied; }
+    }
+
+    /** Run off the UI thread. A successful return is NOT proof of identity. */
+    public Exchange await() throws IOException {
+        if (!started.compareAndSet(false, true)) throw new IllegalStateException();
+        try {
+            while (!listener.isClosed()) {
+                listener.setSoTimeout(remaining(deadline));
+                try (Socket client = listener.accept()) {
+                    Exchange exchange;
+                    try {
+                        exchange = parse(readRequest(client));
+                    } catch (Rejected e) {
+                        reply(client, false);
+                        throw e;
+                    } catch (IOException | IllegalArgumentException malformed) {
+                        reply(client, false);
+                        continue;
+                    }
+                    if (exchange == null) {
+                        reply(client, false);
+                        continue;
+                    }
+                    remaining(deadline);
+                    if (listener.isClosed()) throw new SocketException();
+                    reply(client, true);
+                    return exchange;
+                }
+            }
+            throw new SocketException();
+        } finally {
+            close();
+        }
+    }
+
+    private Exchange parse(String target) throws IOException {
+        if (!target.startsWith(PATH + "?") || target.contains("#")) return null;
+        Map<String,String> params = new HashMap<>();
+        for (String pair : target.substring(PATH.length()+1).split("&")) {
+            int p = pair.indexOf('=');
+            if (p < 1) return null;
+            String key = URLDecoder.decode(pair.substring(0,p), "UTF-8");
+            String value = URLDecoder.decode(pair.substring(p+1), "UTF-8");
+            if (params.put(key, value) != null) return null;
+        }
+        if (!state.equals(params.get("state"))) return null;
+        if (params.containsKey("error"))
+            throw new Rejected("access_denied".equals(params.get("error")));
+        String id = params.getOrDefault("client_id", registered);
+        String code = params.get("code");
+        if (!validId(id) || (registered != null && !registered.equals(id))
+                || code == null || !code.matches("[!-~]+")
+                || (params.containsKey("iss") && !"https://auth.openai.com".equals(params.get("iss"))))
+            throw new Rejected(false);
+        return new Exchange(this, id, code);
+    }
+
+    private static boolean validId(String id) {
+        return id != null && !INITIAL.equals(id) && id.matches("[A-Za-z0-9._~-]{1,512}");
+    }
+
+    private static int remaining(long end) throws SocketTimeoutException {
+        long left = end - System.nanoTime();
+        if (left <= 0) throw new SocketTimeoutException();
+        return 1 + (int)TimeUnit.NANOSECONDS.toMillis(left);
+    }
+
+    private String readRequest(Socket client) throws IOException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        InputStream input = new BufferedInputStream(client.getInputStream());
+        StringBuilder headers = new StringBuilder();
+        while (headers.length() < 16384) {
+            if (headers.length() % 256 == 0 || input.available() == 0)
+                client.setSoTimeout(Math.min(remaining(end), remaining(deadline)));
+            int c = input.read();
+            if (c < 0 || c > 126 || (c < 32 && c != 10 && c != 13)) throw new IOException();
+            headers.append((char)c);
+            int size = headers.length();
+            if (c != 10 || size < 4 || !headers.substring(size-4).equals("\r\n\r\n")) continue;
+            String[] lines = headers.toString().split("\r\n");
+            if (!lines[0].matches("GET [!-~]+ HTTP/1\\.[01]")) throw new IOException();
+            boolean host = false;
+            for (int i=1; i<lines.length; i++) {
+                int colon = lines[i].indexOf(':');
+                if (colon < 1 || !lines[i].substring(0,colon).matches("[A-Za-z0-9_-]+"))
+                    throw new IOException();
+                if (lines[i].regionMatches(true,0,"host:",0,5)) {
+                    if (host || !authority.equals(lines[i].substring(colon+1).trim())) throw new IOException();
+                    host = true;
+                }
+            }
+            if (!host) throw new IOException();
+            return lines[0].split(" ")[1];
+        }
+        throw new IOException();
+    }
+
+    private static void reply(Socket client, boolean ok) {
+        String body = ok ? "Вернитесь в CalSnap для завершения входа." : "Вход не завершён. Вернитесь в CalSnap.";
+        String response = "HTTP/1.1 " + (ok ? "200 OK" : "400 Bad Request")
+            + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close"
+            + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body;
+        try { client.getOutputStream().write(response.getBytes(StandardCharsets.UTF_8)); }
+        catch (IOException ignored) { /* Browser disconnected. */ }
+    }
+
+    private static String form(String... pairs) throws UnsupportedEncodingException {
+        StringJoiner result = new StringJoiner("&");
+        for (int i=0; i<pairs.length; i+=2)
+            result.add(pairs[i] + "=" + URLEncoder.encode(pairs[i+1], "UTF-8"));
+        return result.toString();
+    }
+
+    private static String random() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String challenge(String verifier) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+}
