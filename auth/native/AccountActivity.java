@@ -20,6 +20,7 @@ public final class AccountActivity extends Activity {
     private volatile SignInAttempt pending;
     private volatile int generation;
     public static void open(Activity source, String title, android.webkit.WebView view) {
+        if (title!=null && title.startsWith("CalSnap.Meal.")) MealBridge.receive(source,view,title);
         if (title!=null && title.matches("CalSnap[.]Label[.][0-9]{1,16}"))
             LabelActivity.open(source,view,title.substring(14));
         if ("CalSnap.Account".equals(title))
@@ -138,7 +139,7 @@ public final class AccountActivity extends Activity {
             button("Войти повторно",valid ? 0xff403c53 : 0xff785de8,() -> start(saved));
             button("Отключить ChatGPT",0xff703950,() -> disconnect(saved));
         }
-        label("Для распознавания откройте «+» → «Этикетка через ChatGPT». Только выбранное фото и инструкция отправляются после подтверждения.",15,0xffb7b2cc);
+        label("Через «+» можно оценить блюдо или прочитать этикетку. Отправка в OpenAI только по вашей команде.",15,0xffb7b2cc);
         button("В дневник",0xff403c53,this::finish);
     }
 

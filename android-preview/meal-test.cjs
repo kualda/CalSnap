@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict')
+const code=require('fs').readFileSync(__dirname+'/meal.js','utf8')
+const {mealWeight,mealFrame,mealResult,mealInput,mealRead}=new Function('window','numeric','fmt',code+';return {mealWeight,mealFrame,mealResult,mealInput,mealRead}')({},Number,String)
+const draft={photos:['jpg'],desc:'Паста',amount:'320',unit:'g',weigh:'net',correction:'',vessels:[{id:'one',name:'Белая',weight:285,pics:['private']}]}
+const r={task:'meal_estimate',schema_version:1,status:'ok',name:'Паста',portion:{unit:'g',amount:150},nutrition:{basis_amount:100,basis_unit:'g',kcal:212.5,protein_g:12.5,fat_g:8.75,carbs_g:20.9375}}
+assert.deepEqual(mealResult(draft,r).values,[680,40,28,67])
+assert.deepEqual(mealFrame(1000,1000,{x_min:300,y_min:400,x_max:700,y_max:600}),{x:240,y:240,size:520})
+assert.equal(mealFrame(1000,900,{x_min:0,y_min:0,x_max:100,y_max:200}).x,0)
+assert.equal(mealFrame(1000,900,{}),null)
+for(const patch of [{status:'needs_input'},{task:'other'},{schema_version:2},{portion:{unit:'ml',amount:100}},{nutrition:{...r.nutrition,kcal:-1}}])assert.throws(()=>mealResult(draft,{...r,...patch}))
+draft.amount='735';draft.weigh='auto'
+assert(!JSON.stringify(mealInput(draft)).includes('private'))
+assert.throws(()=>mealResult(draft,r))
+assert.equal(mealResult(draft,{...r,portion:{...r.portion,dishware_id:'one'}}).mass,450)
+draft.weigh='one';assert.equal(mealWeight(draft).amount,450)
+draft.weigh='manual';draft.tare='285';assert.equal(mealWeight(draft).amount,450)
+draft.tare='736';assert.throws(()=>mealWeight(draft))
+draft.unit='ml';assert.equal(mealWeight(draft).amount,735)
+assert.deepEqual(mealRead(JSON.stringify(r)),r)
+console.log("Meal calculations, unit and tare validation, crop geometry and privacy OK")

@@ -2,7 +2,7 @@ from pathlib import Path
 import re,json
 old=Path('home-reference.html').read_text()
 profile=Path('../stage2/CalSnap-Profile.html').read_text()
-profileBody=profile[profile.index('<style>'):profile.index('<script>')].replace('Профиль　 /　 Этап 2','Профиль · 0.6.12').replace('<header>','<header><button style="width:auto;background:none;padding:4px" onclick="exitProfile()">‹ Дневник</button>').replace('</header>','</header><button type="button" style="margin-bottom:16px;background:#423b59;color:#e5ddff" onclick="openAccount()">Аккаунт ChatGPT</button>').replace('только в этом браузере','только на устройстве').replace('пример из ТЗ','пример').replace('из ТЗ','').replace('Макет','CalSnap')
+profileBody=profile[profile.index('<style>'):profile.index('<script>')].replace('Профиль　 /　 Этап 2','Профиль · 0.7.0').replace('<header>','<header><button style="width:auto;background:none;padding:4px" onclick="exitProfile()">‹ Дневник</button>').replace('</header>','</header><button type="button" style="margin-bottom:16px;background:#423b59;color:#e5ddff" onclick="openAccount()">Аккаунт ChatGPT</button><button type="button" style="margin-bottom:16px;background:#423b59;color:#e5ddff" onclick="exitProfile();mealTools(openProfileFromMeal)">Посуда и ладонь</button>').replace('только в этом браузере','только на устройстве').replace('пример из ТЗ','пример').replace('из ТЗ','').replace('Макет','CalSnap')
 profileCode=profile.split('<script>')[1].split('</script>')[0].replace('loadRow(on(today()),today());historyList()','loadRow(on(day),day);historyList()').replace("locked=true;fixedMacros=true;historyList();draw();","if(!temporary){day=r.from;exitProfile();return}locked=true;fixedMacros=true;historyList();draw();")
 profileCode=profileCode.replace('function loadRow(r,day){','function loadRow(r,day){')
 icons=re.search('const icons=.*',old)[0]+'''
@@ -20,6 +20,6 @@ function openProfile(){
 }
 function exitProfile(){document.title='CalSnap';document.getElementById('profileView').remove();const daily=document.getElementById('daily');daily.querySelector('style').sheet.disabled=false;daily.hidden=false;demo=false;paint();window.scrollTo(0,0)}
 function initProfile(){
-'''+profileCode+'''\n}\n'''+Path('barcode.js').read_text()+'\n'+Path('label.js').read_text()+'\n'+Path('catalog.js').read_text()+'\n'+Path('home.js').read_text()+'''</script></body></html>'''
+'''+profileCode+'''\n}\n'''+Path('barcode.js').read_text()+'\n'+Path('label.js').read_text()+'\n'+Path('catalog.js').read_text()+'\n'+'\n'.join(Path(x).read_text() for x in ('meal.js','meal-ui.js','tools.js','home.js'))+'''</script></body></html>'''
 Path('index.html').write_text(src)
 Path('full.js').write_text(src.split('<script>')[1].split('</script>')[0])

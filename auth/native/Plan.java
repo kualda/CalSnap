@@ -49,6 +49,23 @@ final class Plan {
             .put("role","user").put("content",content)));
     }
 
+    static JSONObject meal(String id,String instructions,JSONObject input,JSONArray images) throws Exception {
+        if(images.length()>5 || input.toString().length()>24000) throw new Problem("Слишком много данных для оценки.");
+        String kind=input.getString("task");
+        if(!Arrays.asList("meal_estimate","dishware","palm").contains(kind)) throw new Problem("Неизвестный запрос.");
+        if(images.length()==0 && (!kind.equals("meal_estimate") || input.optString("description","").trim().isEmpty()))
+            throw new Problem("Добавьте фото или описание.");
+        JSONArray parts=new JSONArray().put(new JSONObject().put("type","input_text").put("text",input.toString()));
+        for(int i=0;i<images.length();i++) {
+            String jpg=images.getString(i);
+            if(!jpg.startsWith("/9j/") || jpg.length()>1300000) throw new Problem("Проверьте выбранное фото.");
+            parts.put(new JSONObject().put("type","input_image").put("image_url","data:image/jpeg;base64,"+jpg));
+        }
+        return new JSONObject().put("model",id).put("store",false).put("stream",true)
+            .put("instructions",instructions).put("input",new JSONArray().put(new JSONObject()
+            .put("role","user").put("content",parts)));
+    }
+
     private static Problem failure(int http,String code) {
         if (http==429 || code.startsWith("subscription_sharing_usage_"))
             return new Problem("Лимит ChatGPT временно недоступен. Повторите позже или введите данные вручную.");

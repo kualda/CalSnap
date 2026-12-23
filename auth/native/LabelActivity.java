@@ -22,7 +22,31 @@ public final class LabelActivity extends Activity {
     private static WeakReference<WebView> destination = new WeakReference<>(null);
     private static String activeId;
     private static final String LOCAL = "file:///android_asset/index.html";
-    private String id,client,subject,selection;
+    private String id,client,subject,selection,mode;
+    private boolean returned;
+    static void media(Activity source,WebView view,String request,String what) {
+        activeId=request;
+        destination=new WeakReference<>(view);
+        source.startActivity(new Intent(source,LabelActivity.class).putExtra("request",request).putExtra("mode",what));
+    }
+    private void deliver(String value,boolean failure) {
+        if(returned || !id.equals(activeId)) return;
+        returned=true;
+        MealBridge.finish(destination.get(),id,null,value,failure);
+        finish();
+    }
+    private void external() {
+        try {
+            if ("camera".equals(mode)) { camera(); return; }
+            if ("voice".equals(mode)) {
+                startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true),3);
+            } else startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),2);
+        } catch(Exception e) { deliver("Нет доступного приложения для этого действия.",true); }
+    }
     private Vault vault;
     private Uri camera;
     private LinearLayout panel;
@@ -75,6 +99,12 @@ public final class LabelActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20),dp(15),dp(20),dp(28));
         root.addView(panel); setContentView(root);
+        mode=getIntent().getStringExtra("mode");
+        if(mode!=null) {
+            status=text("voice".equals(mode)?"Диктовка…":"Выбор фотографии…",18,Color.WHITE);
+            if(state==null) external();
+            return;
+        }
         text("Фото этикетки",24,Color.WHITE);
         text("Снимите таблицу КБЖУ целиком, включая вес порции. Избегайте бликов.",15,0xffcbc7dc);
         preview=new ImageView(this);
@@ -123,10 +153,11 @@ public final class LabelActivity extends Activity {
             intent.setClipData(ClipData.newRawUri("label",camera));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             startActivityForResult(intent,1);
-        } catch(Exception e) { clean(); status.setText("Камера недоступна. Выберите готовый снимок."); }
+        } catch(Exception e) { clean(); if(mode!=null) { deliver("Камера недоступна.",true); return; } status.setText("Камера недоступна. Выберите готовый снимок."); }
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
         if(code==7 && grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED) camera();
+        else if(mode!=null) deliver("Разрешите доступ к камере или выберите снимок.",true);
         else status.setText("Разрешите камеру или выберите снимок из галереи.");
     }
     private void clean() {
@@ -136,9 +167,29 @@ public final class LabelActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if(result!=RESULT_OK) { if(request==1) clean(); return; }
+        if(result!=RESULT_OK) { if(request==1) clean(); if(mode!=null) deliver("",true); return; }
+        if (request==3 && mode!=null) {
+            ArrayList<String> words=data==null?null:data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if(words==null || words.isEmpty()) deliver("Не удалось разобрать речь.",true);
+            else deliver(words.get(0),false);
+            return;
+        }
         Uri uri=request==1?camera:data==null?null:data.getData();
-        if(uri==null || !"content".equals(uri.getScheme())) return;
+        if(uri==null || !"content".equals(uri.getScheme())) { if(mode!=null) deliver("Фото недоступно.",true); return; }
+        if(mode!=null) {
+            AccountActivity.IO.execute(() -> {
+                try {
+                    Bitmap b=readPhoto(uri);
+                    ByteArrayOutputStream out=new ByteArrayOutputStream();
+                    if(!b.compress(Bitmap.CompressFormat.JPEG,84,out) || out.size()>950000) throw new IOException();
+                    String encoded=Base64.getEncoder().encodeToString(out.toByteArray());
+                    runOnUiThread(() -> deliver(encoded,false));
+                } catch(Exception | OutOfMemoryError e) {
+                    runOnUiThread(() -> deliver("Не удалось прочитать фото. Попробуйте меньший снимок.",true));
+                } finally { if(request==1) clean(); }
+            });
+            return;
+        }
         decoding=true; image=null; preview.setImageDrawable(null); preview.setVisibility(View.GONE);
         update();
         pick.setEnabled(false); shoot.setEnabled(false);
@@ -181,7 +232,7 @@ public final class LabelActivity extends Activity {
         if(rotation==4) m.setScale(1,-1);
         if(rotation==5 || rotation==8) m.postRotate(-90);
         if(rotation==6 || rotation==7) m.postRotate(90);
-        float scale=Math.min(1f,1800f/Math.max(raw.getWidth(),raw.getHeight()));
+        float scale=Math.min(1f,(mode==null?1800f:1280f)/Math.max(raw.getWidth(),raw.getHeight()));
         m.postScale(scale,scale);
         Bitmap result=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),m,true);
         if(raw!=result) raw.recycle();
@@ -189,6 +240,9 @@ public final class LabelActivity extends Activity {
     }
 
     private JSONObject session(boolean sending) throws Exception {
+        return session(vault,sending,client,subject);
+    }
+    static JSONObject session(Vault vault,boolean sending,String client,String subject) throws Exception {
         JSONObject r=vault.read();
         if(r==null) throw new Plan.Problem("Подключите ChatGPT в профиле.");
         if(sending && (!r.getString("client_id").equals(client) || !r.getString("sub").equals(subject)))
@@ -268,6 +322,8 @@ public final class LabelActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        if(mode!=null && !returned && !isChangingConfigurations() && id.equals(activeId))
+            MealBridge.finish(destination.get(),id,null,"",true);
         if(pending!=null) pending.cancel();
         image=null;
         if(!isChangingConfigurations() && id!=null && id.equals(activeId)) { destination.clear(); activeId=null; }

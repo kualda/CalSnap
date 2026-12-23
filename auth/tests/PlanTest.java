@@ -24,6 +24,16 @@ public class PlanTest {
         check(body.length()==5 && !body.getBoolean("store") && body.getBoolean("stream"));
         check(body.getJSONArray("input").getJSONObject(0).getJSONArray("content").getJSONObject(1)
             .getString("image_url").equals("data:image/jpeg;base64,AAAA"));
+        JSONObject input=new JSONObject().put("task","meal_estimate").put("description","soup");
+        JSONObject meal=Plan.meal("x","prompt",input,new JSONArray());
+        check(meal.getJSONArray("input").getJSONObject(0).getJSONArray("content").length()==1);
+        JSONArray pics=new JSONArray();
+        for(int i=0;i<5;i++)pics.put("/9j/test");
+        check(Plan.meal("x","prompt",input,pics).getJSONArray("input").getJSONObject(0).getJSONArray("content").length()==6);
+        try { Plan.meal("x","prompt",input,pics.put("/9j/test")); throw new AssertionError(); }
+        catch(Plan.Problem ok) {}
+        try { Plan.meal("x","prompt",input.put("description"," "),new JSONArray()); throw new AssertionError(); }
+        catch(Plan.Problem ok) {}
         String d="event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"тест\"}\n\n";
         String done="data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
         check(read(d+d+done).equals("тесттест"));

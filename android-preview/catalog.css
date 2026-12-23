@@ -60,3 +60,18 @@
 .labelText:focus{outline:2px solid #ae98ff}
 .labelText[hidden]{display:none}
 #body .notice.wrap{font-size:14px;line-height:1.5;margin:12px 0}
+
+.aiPhotos{display:flex;gap:8px;overflow-x:auto;margin:8px 0}
+.aiPhotos img{display:block;width:94px;height:94px;object-fit:cover;border-radius:14px;flex:none}
+.aiPhotos button.link{font-size:13px;margin:0 auto;min-height:36px}
+.aiHead{display:flex;align-items:center;gap:14px}
+.aiHead img{width:78px;height:78px;object-fit:cover;border-radius:15px}
+.pic img{width:100%;height:100%;border-radius:12px}
+.aiFull,.aiCrop{display:block;max-width:100%;max-height:46vh;object-fit:contain;margin:8px auto;border-radius:16px}
+.aiTotal{display:block;font-size:26px;color:#ffb573;margin:10px 0}
+.aiError{color:#ffb9c9;overflow-wrap:anywhere}
+.aiError:not(:empty){padding:10px 0}
+#body .groupTitle{display:block}
+#body textarea.labelText{margin:6px 0;width:100%;font:inherit}
+#body input[type=range]{accent-color:#927bff}
+#body .aiPhotos .link:first-child{padding:0}

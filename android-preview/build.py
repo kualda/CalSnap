@@ -43,7 +43,7 @@ def manifest():
  app=tag('application',{'theme':(1,0x01030006),'label':'CalSnap','allowBackup':False,'usesCleartextTraffic':False,'enableOnBackInvokedCallback':False},activity)
  sdk=tag('uses-sdk',{'minSdkVersion':26,'targetSdkVersion':34})
  sdk+=b''.join(tag('uses-permission',{'name':'android.permission.'+k}) for k in ['CAMERA','INTERNET','FOREGROUND_SERVICE'])
- body=tag('manifest',{'package':pkg,'versionCode':612,'versionName':'0.6.12'},sdk+app)
+ body=tag('manifest',{'package':pkg,'versionCode':700,'versionName':'0.7.0'},sdk+app)
  return chunk(3,b'',pool(ss)+chunk(0x180,b'',I(*ids.values()))+node(0x100,I(pre,ns))+body+node(0x101,I(pre,ns)))
 def dex():
  A='Landroid/app/Activity;';M='L'+pkg.replace('.','/')+'/MainActivity;'
@@ -81,7 +81,7 @@ def dex():
  ask=method(A,'requestPermissions',V,arr,'I')
  reply=method(M,'onRequestPermissionsResult',V,'I',arr,'[I')
  agent=method(S,'setUserAgentString',V,T)
- ua='CalSnap/0.6.12 (Android; app.calsnap.community)'
+ ua='CalSnap/0.7.0 (Android; app.calsnap.community)'
  video='android.webkit.resource.VIDEO_CAPTURE';cam='android.permission.CAMERA'
  signal='CalSnap.Camera';callback='window.cameraReady && window.cameraReady()'
  # System camera writes a full-size JPEG to a single private cache file.
@@ -367,6 +367,9 @@ if __name__=='__main__':
   prompt=Path('index.html').read_text().split('const labelPrompt=`',1)[1].split('`',1)[0]
   assert 'schema_version' in prompt
   z.writestr('assets/label.txt',prompt)
+  meal=Path('index.html').read_text().split('const mealPrompt=`',1)[1].split('`',1)[0]
+  assert 'meal_estimate' in meal and 'dishware' in meal
+  z.writestr('assets/meal.txt',meal)
   z.write('classes2.dex','classes2.dex')
- out=sign(buf.getvalue());Path('CalSnap-0.6.12.apk').write_bytes(out)
+ out=sign(buf.getvalue());Path('CalSnap-0.7.0.apk').write_bytes(out)
  print(len(out),len(dex()))
