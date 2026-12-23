@@ -46,6 +46,7 @@ public final class SignInTest {
             check("S256".equals(q.get("code_challenge_method")) && !q.containsKey("code_verifier"));
             Future<SignInAttempt.Exchange> result = WORKER.submit(a::await);
             String path = url.getPath() + "?state=" + q.get("state") + "&code=exampleCode%2B%3D" + suffix;
+            request(url,a.probeUri().getRawPath()+"?"+a.probeUri().getRawQuery(),url.getAuthority(),false);
             request(url, "/other" + path, url.getAuthority(), false);
             request(url, path, "localhost", false);
             request(url, path + "&%73tate=again", url.getAuthority(), false);
@@ -70,6 +71,15 @@ public final class SignInTest {
 
     public static void main(String[] args) throws Exception {
         try {
+            try (SignInAttempt probe = new SignInAttempt(INSTALL,null,5000)) {
+                URI u = probe.probeUri();
+                check(!u.toString().contains("state=") && !u.toString().contains("client_id"));
+                Future<?> f = WORKER.submit(() -> { probe.awaitProbe(); return null; });
+                request(u,u.getPath()+"?check=wrong",u.getAuthority(),false);
+                request(u,u.getPath()+"?"+u.getQuery(),u.getAuthority(),true);
+                f.get(3,TimeUnit.SECONDS);
+                try { probe.await(); throw new AssertionError(); } catch (IllegalStateException ok) {}
+            }
             scenario(null, "&client_id=issued", "issued");
             scenario("issued", "", "issued");
             scenario("issued", "&client_id=issued", "issued");

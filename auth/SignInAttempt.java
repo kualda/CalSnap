@@ -79,7 +79,13 @@ public final class SignInAttempt implements Closeable {
     }
 
     /** Run off the UI thread. A successful return is NOT proof of identity. */
-    public Exchange await() throws IOException {
+    private final String probe = PATH + "?check=" + random();
+    URI probeUri() { return URI.create("http://" + authority + probe); }
+    void awaitProbe() throws IOException { listen(true); }
+
+    public Exchange await() throws IOException { return listen(false); }
+
+    private Exchange listen(boolean diagnostic) throws IOException {
         if (!started.compareAndSet(false, true)) throw new IllegalStateException();
         try {
             while (!listener.isClosed()) {
@@ -87,7 +93,13 @@ public final class SignInAttempt implements Closeable {
                 try (Socket client = listener.accept()) {
                     Exchange exchange;
                     try {
-                        exchange = parse(readRequest(client));
+                        String target = readRequest(client);
+                        if (diagnostic && probe.equals(target)) {
+                            remaining(deadline);
+                            reply(client,true,"Связь с CalSnap работает. Вернитесь в приложение.");
+                            return null;
+                        }
+                        exchange = diagnostic ? null : parse(target);
                     } catch (Rejected e) {
                         reply(client, false);
                         throw e;
@@ -147,7 +159,7 @@ public final class SignInAttempt implements Closeable {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
         InputStream input = new BufferedInputStream(client.getInputStream());
         StringBuilder headers = new StringBuilder();
-        while (headers.length() < 16384) {
+        while (headers.length() < 32768) {
             if (headers.length() % 256 == 0 || input.available() == 0)
                 client.setSoTimeout(Math.min(remaining(end), remaining(deadline)));
             int c = input.read();
@@ -174,7 +186,11 @@ public final class SignInAttempt implements Closeable {
     }
 
     private static void reply(Socket client, boolean ok) {
-        String body = ok ? "Вернитесь в CalSnap для завершения входа." : "Вход не завершён. Вернитесь в CalSnap.";
+        reply(client,ok,ok ? "Ответ получен. Вернитесь в CalSnap для проверки аккаунта." :
+            "Вход не завершён. Вернитесь в CalSnap.");
+    }
+
+    private static void reply(Socket client, boolean ok, String body) {
         String response = "HTTP/1.1 " + (ok ? "200 OK" : "400 Bad Request")
             + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close"
             + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body;

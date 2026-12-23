@@ -8,7 +8,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import java.util.concurrent.*;
-import java.net.SocketTimeoutException;
+
 import org.json.JSONObject;
 
 public final class AccountActivity extends Activity {
@@ -17,6 +17,7 @@ public final class AccountActivity extends Activity {
     private LinearLayout panel;
     private volatile SignInAttempt pending;
     private volatile int generation;
+    private boolean chrome = true;
 
     public static void open(Activity source, String title) {
         if ("CalSnap.Account".equals(title))
@@ -101,44 +102,93 @@ public final class AccountActivity extends Activity {
                   "Вход выполнен. Доступ к лимиту плана не предоставлен.",16,0xffccc8dc);
         }
         label("Тест входа через браузер. CalSnap запросит разрешение использовать лимит вашего плана. В этой версии фотографии и дневник не отправляются, запросы к моделям не выполняются.",16,0xffccc8dc);
-        button(saved == null ? "Continue with ChatGPT" : "Войти повторно",0xff6650c4,() -> start(saved));
+        RadioGroup browsers = new RadioGroup(this);
+        for (String name : new String[]{"Google Chrome", "Браузер по умолчанию"}) {
+            RadioButton option = new RadioButton(this);
+            option.setText(name);
+            option.setTextColor(0xfff0ecff);
+            option.setId(View.generateViewId());
+            boolean useChrome = name.equals("Google Chrome");
+            browsers.addView(option);
+            option.setChecked(chrome == useChrome);
+            option.setOnCheckedChangeListener((btn,checked) -> { if (checked) chrome = useChrome; });
+        }
+        panel.addView(browsers);
+        button(saved == null ? "Continue with ChatGPT" : "Войти повторно",0xff6650c4,() -> start(saved,false));
+        button("Проверить связь с браузером",0xff403c53,() -> start(null,true));
         if (saved != null) button("Отключить ChatGPT",0xff873f56,() -> disconnect(saved));
         button("В дневник",0xff403c53,this::finish);
     }
 
-    private void start(JSONObject previous) {
+    private void waiting(int id, boolean test, long until) {
+        if (generation != id || isFinishing() || isDestroyed()) return;
+        page("");
+        TextView timer = new TextView(this);
+        timer.setTextSize(16);
+        timer.setTextColor(0xffd0c3ff);
+        panel.addView(timer);
+        Runnable countdown = new Runnable() {
+            @Override public void run() {
+                if (id != generation || pendingClosed || pending == null || isDestroyed()) return;
+                long left = Math.max(0,until-android.os.SystemClock.elapsedRealtime());
+                timer.setText((test ? "Тест · " : "Шаг 1 из 3 · ") + "Ждём ответ браузера · " + ((left+999)/1000) + " с");
+                if (left > 0) timer.postDelayed(this,1000);
+            }
+        };
+        countdown.run();
+        label(test ? "Откроется локальная страница без входа в аккаунт. Затем вернитесь в CalSnap." :
+            "Если страница разрешения зависла, отмените попытку и проверьте связь с браузером.",16,0xffccc8dc);
+        button("Отменить",0xff403c53,() -> { cancel(); load("Попытка отменена."); });
+    }
+
+    private volatile boolean pendingClosed;
+
+    private void start(JSONObject previous, boolean test) {
         int id = ++generation;
-        page("Завершите вход в браузере и вернитесь в CalSnap.");
-        button("Отменить",0xff403c53,() -> { cancel(); load("Вход отменён."); });
+        boolean useChrome = chrome;
+        int timeout = test ? 20000 : 180000;
+        page("Готовим подключение…");
         IO.execute(() -> {
-            String error = "Не удалось открыть браузер.";
+            String error = "Не удалось открыть локальный порт.";
             try (SignInAttempt attempt = new SignInAttempt(vault.host(),
-                    previous == null ? null : previous.getString("client_id"))) {
+                    previous == null ? null : previous.getString("client_id"),timeout)) {
                 pending = attempt;
+                pendingClosed = false;
                 if (generation != id) return;
-                Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(attempt.browserUri().toString()));
+                Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(
+                    (test ? attempt.probeUri() : attempt.browserUri()).toString()));
                 browser.addCategory(Intent.CATEGORY_BROWSABLE);
-                Bundle tabs = new Bundle();
-                tabs.putBinder("android.support.customtabs.extra.SESSION",null);
-                browser.putExtras(tabs);
+                if (useChrome) browser.setPackage("com.android.chrome");
+                browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                error = useChrome ? "Chrome недоступен. Выберите браузер по умолчанию." :
+                    "Браузер не открылся. Попробуйте Google Chrome.";
                 startActivity(browser);
-                error = "Не удалось получить ответ браузера.";
+                long until = android.os.SystemClock.elapsedRealtime()+timeout;
+                show(id,() -> waiting(id,test,until));
+                error = test ? "Тест · Браузер не вернулся в приложение. Попробуйте другой браузер." :
+                    "Шаг 1 · CalSnap не получил ответ браузера. Проверьте связь и повторите вход.";
+                if (test) {
+                    attempt.awaitProbe();
+                    pendingClosed = true;
+                    show(id,() -> load("Браузер связался с CalSnap. Это проверка связи без входа в аккаунт."));
+                    return;
+                }
                 SignInAttempt.Exchange x = attempt.await();
+                pendingClosed = true;
                 if (generation != id) return;
-                show(id,() -> page("Проверяем аккаунт…"));
-                error = "Не удалось подтвердить вход. Проверьте сеть и время на устройстве.";
+                show(id,() -> page("Шаг 2 из 3 · Ответ получен. Проверяем аккаунт…"));
+                error = "Шаг 2 · Ответ получен, но вход не подтверждён. Проверьте сеть и время на устройстве.";
                 JSONObject record = Session.exchange(x,previous == null ? null : previous.getString("sub"));
                 if (generation != id) {
                     Session.revoke(record);
                     return;
                 }
-                error = "Не удалось сохранить подключение на устройстве.";
+                show(id,() -> page("Шаг 3 из 3 · Сохраняем подключение…"));
+                error = "Шаг 3 · Не удалось сохранить подключение на устройстве.";
                 vault.save(record);
                 show(id,() -> load("Аккаунт подтверждён."));
             } catch (SignInAttempt.Rejected e) {
                 show(id,() -> load(e.denied ? "Вы отказали в доступе." : "Ответ авторизации отклонён."));
-            } catch (SocketTimeoutException e) {
-                show(id,() -> load("Время ожидания истекло. Попробуйте ещё раз."));
             } catch (Exception e) {
                 final String status = error;
                 show(id,() -> load(status));
