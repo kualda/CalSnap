@@ -30,12 +30,21 @@ jobs:
       - name: Exercise local denial and cancellation on API 35
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/calsnap-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-35;google_apis;x86_64"
           sdkmanager "$image" >/dev/null
-          echo no | avdmanager create avd --name check --package "$image"
+          avdmanager create avd --force --name check --package "$image" --path "$ANDROID_AVD_HOME/check.avd" --device pixel_6 <<<no
+          test -s "$ANDROID_AVD_HOME/check.ini"
+          emulator -list-avds | grep -Fx check
+          if [[ -e /dev/kvm && ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
           emulator -avd check -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none >build/emulator.log 2>&1 &
+          export EMU_PID=$!
           trap 'adb emu kill || true' EXIT
-          timeout 360 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -30 build/emulator.log; exit 1; }
+          timeout 360 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMU_PID" || exit 1; sleep 3; done' || { tail -30 build/emulator.log; exit 1; }
           adb shell input keyevent 82
           adb install build/check.apk
           adb shell am instrument -w app.calsnap.test/.ServiceCheck | tee build/result
