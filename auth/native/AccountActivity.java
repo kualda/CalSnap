@@ -14,12 +14,14 @@ import java.util.concurrent.*;
 import org.json.JSONObject;
 
 public final class AccountActivity extends Activity {
-    private static final ExecutorService IO = AuthWorker.create();
+    static final ExecutorService IO = AuthWorker.create();
     private Vault vault;
     private LinearLayout panel;
     private volatile SignInAttempt pending;
     private volatile int generation;
-    public static void open(Activity source, String title) {
+    public static void open(Activity source, String title, android.webkit.WebView view) {
+        if (title!=null && title.matches("CalSnap[.]Label[.][0-9]{1,16}"))
+            LabelActivity.open(source,view,title.substring(14));
         if ("CalSnap.Account".equals(title))
             source.startActivity(new Intent(source,AccountActivity.class));
     }
@@ -98,6 +100,7 @@ public final class AccountActivity extends Activity {
             button("Continue with ChatGPT",0xff785de8,() -> start(null));
         } else {
             boolean valid = saved.optLong("expires") > System.currentTimeMillis()/1000;
+            boolean renewable = saved.has("refresh_token");
             boolean allowed = SignInAttempt.permitsPlan(saved.optString("scope"));
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
@@ -107,7 +110,7 @@ public final class AccountActivity extends Activity {
             bg.setCornerRadius(dp(20));
             card.setBackground(bg);
             panel.addView(card);
-            row(card,valid ? "●  Аккаунт подключён" : "●  Войдите повторно",17,valid ? 0xff7ee3bf : 0xffffc477);
+            row(card,valid ? "●  Аккаунт подключён" : renewable ? "●  Подключение сохранено" : "●  Войдите повторно",17,valid ? 0xff7ee3bf : 0xffffc477);
             String mail = saved.optString("email","").trim();
             int split = mail.lastIndexOf('@');
             if (split > 0) {
@@ -124,7 +127,8 @@ public final class AccountActivity extends Activity {
                 });
             }
             row(card,"Лимит плана ChatGPT",14,0xffb7b2cc);
-            row(card,!valid ? "Доступ истёк" : allowed ? "Использование разрешено" : "Разрешение не выдано",16,0xfffcfaff);
+            row(card,!valid ? (renewable ? "Проверим при следующем запросе" : "Доступ истёк") : allowed ? "Использование разрешено" : "Разрешение не выдано",16,0xfffcfaff);
+            if (saved.has("modelName")) row(card,"Модель · "+saved.optString("modelName"),15,0xffd0c3ff);
             long last = saved.optLong("connected",0);
             if (last > 0) {
                 String when = new java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm",java.util.Locale.getDefault())
@@ -134,7 +138,7 @@ public final class AccountActivity extends Activity {
             button("Войти повторно",valid ? 0xff403c53 : 0xff785de8,() -> start(saved));
             button("Отключить ChatGPT",0xff703950,() -> disconnect(saved));
         }
-        label("В этой версии CalSnap не отправляет фотографии и дневник в ChatGPT.",15,0xffb7b2cc);
+        label("Для распознавания откройте «+» → «Этикетка через ChatGPT». Только выбранное фото и инструкция отправляются после подтверждения.",15,0xffb7b2cc);
         button("В дневник",0xff403c53,this::finish);
     }
 

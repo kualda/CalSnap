@@ -133,6 +133,25 @@ final class Session {
         return result;
     }
 
+    static JSONObject refresh(JSONObject current) throws Exception {
+        String form="grant_type=refresh_token&client_id="+URLEncoder.encode(field(current,"client_id"),"UTF-8")
+            +"&refresh_token="+URLEncoder.encode(field(current,"refresh_token"),"UTF-8")
+            +"&resource=https%3A%2F%2Fapi.openai.com%2Fv1";
+        byte[] response=send(SignInAttempt.Exchange.ENDPOINT,form.getBytes(StandardCharsets.US_ASCII));
+        return rotated(current,new JSONObject(new String(response,StandardCharsets.UTF_8)),System.currentTimeMillis()/1000);
+    }
+
+    static JSONObject rotated(JSONObject current,JSONObject update,long now) throws Exception {
+        require("Bearer".equalsIgnoreCase(field(update,"token_type")));
+        long duration=number(update,"expires_in");
+        require(duration>0 && duration<Long.MAX_VALUE-now);
+        JSONObject next=new JSONObject(current.toString());
+        next.put("expires",now+duration).put("access_token",field(update,"access_token"));
+        for(String k:new String[]{"scope","refresh_token"}) if(update.has(k)) next.put(k,field(update,k));
+        // Identity remains bound to the initial verified ID token and client.
+        return next;
+    }
+
     static void revoke(JSONObject saved) throws Exception {
         boolean refresh = saved.has("refresh_token");
         String type = refresh ? "refresh_token" : "access_token";

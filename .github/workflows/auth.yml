@@ -22,8 +22,9 @@ jobs:
         run: |
           mvn -B -q dependency:get -Dartifact=org.json:json:20250517 -Dtransitive=false
           json="$HOME/.m2/repository/org/json/json/20250517/json-20250517.jar"
-          javac --release 8 -cp "build/test:$json" -d build/test auth/native/Session.java auth/tests/SessionTest.java
+          javac --release 8 -cp "build/test:$json" -d build/test auth/native/{Session,Plan}.java auth/tests/{SessionTest,PlanTest}.java
           java -cp "build/test:$json" app.calsnap.auth.SessionTest
+          java -cp "build/test:$json" app.calsnap.auth.PlanTest
       - name: Compile native code against Android and generate DEX
         run: |
           platform="$ANDROID_HOME/platforms/android-35/android.jar"

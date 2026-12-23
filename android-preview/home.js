@@ -332,7 +332,7 @@ function editor(m,parent=null,copy=false,context=null){
 }
 function stats(){let box=modal('Последние 7 дней');for(let i=0;i<7;i++){let d=new Date(day+'T12:00');d.setDate(d.getDate()-i);const key=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);const arr=data.filter(m=>m.day===key);box.append(action(showDay(key)+' · '+(arr.length?fmt(arr.reduce((a,b)=>a+b.values[0],0))+' ккал':'—'),()=>{day=key;demo=false;closeSheet();paint()},'chart'))}}
 function openAccount(){document.title='CalSnap.Account';setTimeout(syncTitle,500)}
-function menu(){let box=modal('Добавить еду');box.append(action('Сканировать штрихкод',()=>scanner(menu),'barcode'),action('Этикетка через ChatGPT',()=>labelImport(menu),'stars'),action('Ввести вручную',()=>editor(null,menu),'pen'),action('Найти продукт',()=>products(menu),'book'),action('Выбрать рецепт',()=>products(menu,'Рецепты'),'food'),action('Аккаунт ChatGPT',openAccount,'settings'),create('p','','Распознавание по фото и голосу пока недоступно.'))}
+function menu(){let box=modal('Добавить еду');box.append(action('Сканировать штрихкод',()=>scanner(menu),'barcode'),action('Этикетка через ChatGPT',()=>labelImport(menu),'stars'),action('Ввести вручную',()=>editor(null,menu),'pen'),action('Найти продукт',()=>products(menu),'book'),action('Выбрать рецепт',()=>products(menu,'Рецепты'),'food'),action('Аккаунт ChatGPT',openAccount,'settings'),create('p','','По фото доступно чтение этикетки. Оценка блюда и голосовой ввод появятся позже.'))}
 document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i))
 gesture(by('dayPanel'),right=>shift(right?-1:1))
 let lastDay=todayISO()

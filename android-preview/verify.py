@@ -3,7 +3,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding
-a=Path('CalSnap-0.6.11.apk').read_bytes()
+a=Path('CalSnap-0.6.12.apk').read_bytes()
 def u(b,i=0,n=4):return int.from_bytes(b[i:i+n],'little')
 def split(b):
  l=u(b);assert len(b)>=4+l
@@ -32,7 +32,8 @@ assert z.read('assets/index.html')==Path('index.html').read_bytes()
 native=z.read('classes2.dex')
 assert native==Path('classes2.dex').read_bytes() and native[:4]==b'dex\n'
 assert u(native,32)==len(native) and u(native,8)==zlib.adler32(native[12:]) and native[12:32]==hashlib.sha1(native[32:]).digest()
-for cls in (b'LoginService',b'AccountActivity',b'SignInAttempt',b'Vault',b'Session'):
+assert z.read('assets/label.txt') in z.read('assets/index.html')
+for cls in (b'LabelActivity',b'Plan',b'LoginService',b'AccountActivity',b'SignInAttempt',b'Vault',b'Session'):
  assert b'Lapp/calsnap/auth/'+cls+b';' in native
 assert b'CalSnap.Account' in z.read('assets/index.html')
 d=z.read('classes.dex');assert u(d,32)==len(d) and u(d,8)==zlib.adler32(d[12:]) and d[12:32]==hashlib.sha1(d[32:]).digest()
