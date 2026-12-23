@@ -9,7 +9,7 @@ async function run(){
  const html=fs.readFileSync('index.html','utf8')
   .replaceAll('calsnap.profile.v2','qa040.goal').replaceAll('food3','qa040.food')
   .replaceAll('show3','qa040.show').replaceAll('diary.saved.v1','qa040.saved')
-  .replaceAll('barcode.cache.v1','qa040.cache')
+  .replaceAll('barcode.cache.v1','qa040.cache').replaceAll('meal.vessels','qa040.vessels').replaceAll('meal.palm','qa040.palm')
  const browser=await chromium.launch()
  try{
   for(const name of fs.readdirSync('.').filter(n=>n.endsWith('.ts')).sort()){
