@@ -2,7 +2,7 @@ from pathlib import Path
 import re,json
 old=Path('home-reference.html').read_text()
 profile=Path('../stage2/CalSnap-Profile.html').read_text()
-profileBody=profile[profile.index('<style>'):profile.index('<script>')].replace('Профиль　 /　 Этап 2','Профиль · 0.6.8').replace('<header>','<header><button style="width:auto;background:none;padding:4px" onclick="exitProfile()">‹ Дневник</button>').replace('</header>','</header><button type="button" style="margin-bottom:16px;background:#423b59;color:#e5ddff" onclick="openAccount()">Аккаунт ChatGPT</button>').replace('только в этом браузере','только на устройстве').replace('пример из ТЗ','пример').replace('из ТЗ','').replace('Макет','CalSnap')
+profileBody=profile[profile.index('<style>'):profile.index('<script>')].replace('Профиль　 /　 Этап 2','Профиль · 0.6.9').replace('<header>','<header><button style="width:auto;background:none;padding:4px" onclick="exitProfile()">‹ Дневник</button>').replace('</header>','</header><button type="button" style="margin-bottom:16px;background:#423b59;color:#e5ddff" onclick="openAccount()">Аккаунт ChatGPT</button>').replace('только в этом браузере','только на устройстве').replace('пример из ТЗ','пример').replace('из ТЗ','').replace('Макет','CalSnap')
 profileCode=profile.split('<script>')[1].split('</script>')[0].replace('loadRow(on(today()),today());historyList()','loadRow(on(day),day);historyList()').replace("locked=true;fixedMacros=true;historyList();draw();","if(!temporary){day=r.from;exitProfile();return}locked=true;fixedMacros=true;historyList();draw();")
 profileCode=profileCode.replace('function loadRow(r,day){','function loadRow(r,day){')
 icons=re.search('const icons=.*',old)[0]+'''

@@ -78,7 +78,21 @@ public final class SignInAttempt implements Closeable {
         private Rejected(boolean denied) { this.denied = denied; }
     }
 
-    /** Run off the UI thread. A successful return is NOT proof of identity. */
+    // Keep only an observation category. Never include request data in diagnostics.
+    private volatile int observation;
+    private void observe(int stage) { observation = Math.max(observation,stage); }
+    String diagnosticCode() { return "B" + observation; }
+    String diagnosticText() {
+        switch (observation) {
+            case 1: return "B1 · Соединение открыто, читаем запрос.";
+            case 2: return "B2 · Соединение было, корректный запрос не получен.";
+            case 3: return "B3 · Получен запрос по другому пути.";
+            case 4: return "B4 · Ответ не прошёл проверку параметров.";
+            case 5: return "B5 · Ответ не соответствует текущей попытке входа.";
+            default: return "B0 · Подключений к порту входа пока нет.";
+        }
+    }
+
     private final String probe = PATH + "?check=" + random();
     URI probeUri() { return URI.create("http://" + authority + probe); }
     void awaitProbe() throws IOException { listen(true); }
@@ -91,6 +105,7 @@ public final class SignInAttempt implements Closeable {
             while (!listener.isClosed()) {
                 listener.setSoTimeout(remaining(deadline));
                 try (Socket client = listener.accept()) {
+                    observe(1);
                     Exchange exchange;
                     try {
                         String target = readRequest(client);
@@ -104,10 +119,12 @@ public final class SignInAttempt implements Closeable {
                         reply(client, false);
                         throw e;
                     } catch (IOException | IllegalArgumentException malformed) {
+                        observe(2);
                         reply(client, false);
                         continue;
                     }
                     if (exchange == null) {
+                        observe(2);
                         reply(client, false);
                         continue;
                     }
@@ -124,7 +141,11 @@ public final class SignInAttempt implements Closeable {
     }
 
     private Exchange parse(String target) throws IOException {
-        if (!target.startsWith(PATH + "?") || target.contains("#")) return null;
+        if (!target.startsWith(PATH + "?") || target.contains("#")) {
+            observe(3);
+            return null;
+        }
+        observe(4);
         Map<String,String> params = new HashMap<>();
         for (String pair : target.substring(PATH.length()+1).split("&")) {
             int p = pair.indexOf('=');
@@ -133,7 +154,10 @@ public final class SignInAttempt implements Closeable {
             String value = URLDecoder.decode(pair.substring(p+1), "UTF-8");
             if (params.put(key, value) != null) return null;
         }
-        if (!state.equals(params.get("state"))) return null;
+        if (!state.equals(params.get("state"))) {
+            if (params.containsKey("state")) observe(5);
+            return null;
+        }
         if (params.containsKey("error"))
             throw new Rejected("access_denied".equals(params.get("error")));
         String id = params.getOrDefault("client_id", registered);

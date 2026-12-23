@@ -17,7 +17,9 @@ public final class AccountActivity extends Activity {
     private LinearLayout panel;
     private volatile SignInAttempt pending;
     private volatile int generation;
-    private boolean chrome = true;
+    private static final String[] NAMES = {"Google Chrome","Samsung Internet","Браузер по умолчанию"};
+    private static final String[] PACKAGES = {"com.android.chrome","com.sec.android.app.sbrowser",null};
+    private int selected = 0;
 
     public static void open(Activity source, String title) {
         if ("CalSnap.Account".equals(title))
@@ -27,7 +29,7 @@ public final class AccountActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+
         getWindow().setStatusBarColor(0xff21202f);
         vault = new Vault(this);
         ScrollView root = new ScrollView(this);
@@ -94,7 +96,7 @@ public final class AccountActivity extends Activity {
     private void render(JSONObject saved,String message) {
         page(message);
         if (saved != null) {
-            label(saved.optString("email","Аккаунт ChatGPT"),19,0xffffffff);
+            label("Аккаунт ChatGPT",19,0xffffffff);
             boolean valid = saved.optLong("expires") > System.currentTimeMillis()/1000;
             label(!valid ? "Срок доступа истёк. Войдите повторно." :
                   SignInAttempt.permitsPlan(saved.optString("scope")) ?
@@ -103,15 +105,17 @@ public final class AccountActivity extends Activity {
         }
         label("Тест входа через браузер. CalSnap запросит разрешение использовать лимит вашего плана. В этой версии фотографии и дневник не отправляются, запросы к моделям не выполняются.",16,0xffccc8dc);
         RadioGroup browsers = new RadioGroup(this);
-        for (String name : new String[]{"Google Chrome", "Браузер по умолчанию"}) {
+        for (int i=0; i<NAMES.length; i++) {
+            final int choice = i;
+            String name = NAMES[choice];
             RadioButton option = new RadioButton(this);
             option.setText(name);
             option.setTextColor(0xfff0ecff);
             option.setId(View.generateViewId());
-            boolean useChrome = name.equals("Google Chrome");
+
             browsers.addView(option);
-            option.setChecked(chrome == useChrome);
-            option.setOnCheckedChangeListener((btn,checked) -> { if (checked) chrome = useChrome; });
+            option.setChecked(selected == choice);
+            option.setOnCheckedChangeListener((btn,checked) -> { if (checked) selected = choice; });
         }
         panel.addView(browsers);
         button(saved == null ? "Continue with ChatGPT" : "Войти повторно",0xff6650c4,() -> start(saved,false));
@@ -120,24 +124,34 @@ public final class AccountActivity extends Activity {
         button("В дневник",0xff403c53,this::finish);
     }
 
-    private void waiting(int id, boolean test, long until) {
+    private void waiting(int id, boolean test, long until, JSONObject previous, int choice) {
         if (generation != id || isFinishing() || isDestroyed()) return;
         page("");
+        label(NAMES[choice],18,0xffffffff);
         TextView timer = new TextView(this);
         timer.setTextSize(16);
         timer.setTextColor(0xffd0c3ff);
         panel.addView(timer);
         Runnable countdown = new Runnable() {
             @Override public void run() {
-                if (id != generation || pendingClosed || pending == null || isDestroyed()) return;
+                SignInAttempt current = pending;
+                if (id != generation || pendingClosed || current == null || isDestroyed()) return;
                 long left = Math.max(0,until-android.os.SystemClock.elapsedRealtime());
-                timer.setText((test ? "Тест · " : "Шаг 1 из 3 · ") + "Ждём ответ браузера · " + ((left+999)/1000) + " с");
+                timer.setText((test ? "Тест · " : "Шаг 1 из 3 · ") + "Ждём ответ браузера · " + ((left+999)/1000) + " с" + (test ? "" : "\n\n"+current.diagnosticText()));
                 if (left > 0) timer.postDelayed(this,1000);
             }
         };
         countdown.run();
         label(test ? "Откроется локальная страница без входа в аккаунт. Затем вернитесь в CalSnap." :
-            "Если страница разрешения зависла, отмените попытку и проверьте связь с браузером.",16,0xffccc8dc);
+            "Если разрешение зависло, сообщите код B0–B5. Можно начать новую попытку в другом браузере.",16,0xffccc8dc);
+        if (!test) {
+            int alternative = choice == 0 ? 1 : 0;
+            button("Повторить через " + NAMES[alternative],0xff6650c4,() -> {
+                cancel();
+                selected = alternative;
+                start(previous,false);
+            });
+        }
         button("Отменить",0xff403c53,() -> { cancel(); load("Попытка отменена."); });
     }
 
@@ -145,7 +159,7 @@ public final class AccountActivity extends Activity {
 
     private void start(JSONObject previous, boolean test) {
         int id = ++generation;
-        boolean useChrome = chrome;
+        int choice = selected;
         int timeout = test ? 20000 : 180000;
         page("Готовим подключение…");
         IO.execute(() -> {
@@ -158,13 +172,12 @@ public final class AccountActivity extends Activity {
                 Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(
                     (test ? attempt.probeUri() : attempt.browserUri()).toString()));
                 browser.addCategory(Intent.CATEGORY_BROWSABLE);
-                if (useChrome) browser.setPackage("com.android.chrome");
+                if (PACKAGES[choice] != null) browser.setPackage(PACKAGES[choice]);
                 browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                error = useChrome ? "Chrome недоступен. Выберите браузер по умолчанию." :
-                    "Браузер не открылся. Попробуйте Google Chrome.";
+                error = NAMES[choice] + " не открылся. Выберите другой браузер.";
                 startActivity(browser);
                 long until = android.os.SystemClock.elapsedRealtime()+timeout;
-                show(id,() -> waiting(id,test,until));
+                show(id,() -> waiting(id,test,until,previous,choice));
                 error = test ? "Тест · Браузер не вернулся в приложение. Попробуйте другой браузер." :
                     "Шаг 1 · CalSnap не получил ответ браузера. Проверьте связь и повторите вход.";
                 if (test) {
@@ -190,7 +203,9 @@ public final class AccountActivity extends Activity {
             } catch (SignInAttempt.Rejected e) {
                 show(id,() -> load(e.denied ? "Вы отказали в доступе." : "Ответ авторизации отклонён."));
             } catch (Exception e) {
-                final String status = error;
+                SignInAttempt current = pending;
+                final String status = (!test && current != null && error.startsWith("Шаг 1"))
+                    ? NAMES[choice] + " · " + current.diagnosticCode() + " · Время ожидания истекло. Попробуйте другой браузер." : error;
                 show(id,() -> load(status));
             } finally { pending = null; }
         });

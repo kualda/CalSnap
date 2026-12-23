@@ -46,11 +46,17 @@ public final class SignInTest {
             check("S256".equals(q.get("code_challenge_method")) && !q.containsKey("code_verifier"));
             Future<SignInAttempt.Exchange> result = WORKER.submit(a::await);
             String path = url.getPath() + "?state=" + q.get("state") + "&code=exampleCode%2B%3D" + suffix;
+            check("B0".equals(a.diagnosticCode()));
+            request(url,"/favicon.ico",url.getAuthority(),false);
+            check("B3".equals(a.diagnosticCode()));
             request(url,a.probeUri().getRawPath()+"?"+a.probeUri().getRawQuery(),url.getAuthority(),false);
+            check("B4".equals(a.diagnosticCode()));
             request(url, "/other" + path, url.getAuthority(), false);
             request(url, path, "localhost", false);
             request(url, path + "&%73tate=again", url.getAuthority(), false);
             request(url, path.replace(q.get("state"), "bad"), url.getAuthority(), false);
+            check("B5".equals(a.diagnosticCode()));
+            check(!a.diagnosticText().contains(q.get("state")));
             request(url, path, url.getAuthority(), expected != null);
             try {
                 SignInAttempt.Exchange x = result.get(3, TimeUnit.SECONDS);
