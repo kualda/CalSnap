@@ -1,0 +1,170 @@
+package app.calsnap.auth;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import java.util.concurrent.*;
+import java.net.SocketTimeoutException;
+import org.json.JSONObject;
+
+public final class AccountActivity extends Activity {
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private Vault vault;
+    private LinearLayout panel;
+    private volatile SignInAttempt pending;
+    private volatile int generation;
+
+    public static void open(Activity source, String title) {
+        if ("CalSnap.Account".equals(title))
+            source.startActivity(new Intent(source,AccountActivity.class));
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().setStatusBarColor(0xff21202f);
+        vault = new Vault(this);
+        ScrollView root = new ScrollView(this);
+        root.setBackgroundColor(0xff21202f);
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20),dp(24),dp(20),dp(32));
+        root.addView(panel);
+        setContentView(root);
+        load("");
+    }
+
+    private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
+    private void label(String value,int size,int color) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextColor(color);
+        text.setTextSize(size);
+        text.setPadding(0,dp(8),0,dp(12));
+        panel.addView(text);
+    }
+    private void button(String value,int color,Runnable click) {
+        Button b = new Button(this);
+        b.setText(value);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(0xffffffff);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(16));
+        b.setBackground(bg);
+        b.setMinHeight(dp(54));
+        b.setOnClickListener(v -> click.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin = dp(12);
+        panel.addView(b,lp);
+    }
+    private void page(String message) {
+        panel.removeAllViews();
+        label("CalSnap  /  Аккаунт",23,0xfffcfaff);
+        if (!message.isEmpty()) label(message,16,0xffd0c3ff);
+    }
+    private void show(int id,Runnable action) {
+        runOnUiThread(() -> { if (id == generation && !isFinishing() && !isDestroyed()) action.run(); });
+    }
+
+    private void load(String message) {
+        int id = ++generation;
+        page("Проверяем подключение…");
+        IO.execute(() -> {
+            try {
+                JSONObject saved = vault.read();
+                show(id,() -> render(saved,message));
+            } catch (Exception e) {
+                show(id,() -> {
+                    page("Не удалось прочитать подключение. После сброса удалите разрешение в настройках ChatGPT.");
+                    button("Сбросить подключение",0xff873f56,() -> disconnect(null));
+                    button("В дневник",0xff403c53,this::finish);
+                });
+            }
+        });
+    }
+
+    private void render(JSONObject saved,String message) {
+        page(message);
+        if (saved != null) {
+            label(saved.optString("email","Аккаунт ChatGPT"),19,0xffffffff);
+            boolean valid = saved.optLong("expires") > System.currentTimeMillis()/1000;
+            label(!valid ? "Срок доступа истёк. Войдите повторно." :
+                  SignInAttempt.permitsPlan(saved.optString("scope")) ?
+                  "Разрешение на использование лимита получено." :
+                  "Вход выполнен. Доступ к лимиту плана не предоставлен.",16,0xffccc8dc);
+        }
+        label("Тест входа через браузер. CalSnap запросит разрешение использовать лимит вашего плана. В этой версии фотографии и дневник не отправляются, запросы к моделям не выполняются.",16,0xffccc8dc);
+        button(saved == null ? "Continue with ChatGPT" : "Войти повторно",0xff6650c4,() -> start(saved));
+        if (saved != null) button("Отключить ChatGPT",0xff873f56,() -> disconnect(saved));
+        button("В дневник",0xff403c53,this::finish);
+    }
+
+    private void start(JSONObject previous) {
+        int id = ++generation;
+        page("Завершите вход в браузере и вернитесь в CalSnap.");
+        button("Отменить",0xff403c53,() -> { cancel(); load("Вход отменён."); });
+        IO.execute(() -> {
+            String error = "Не удалось открыть браузер.";
+            try (SignInAttempt attempt = new SignInAttempt(vault.host(),
+                    previous == null ? null : previous.getString("client_id"))) {
+                pending = attempt;
+                if (generation != id) return;
+                Intent browser = new Intent(Intent.ACTION_VIEW,Uri.parse(attempt.browserUri().toString()));
+                browser.addCategory(Intent.CATEGORY_BROWSABLE);
+                Bundle tabs = new Bundle();
+                tabs.putBinder("android.support.customtabs.extra.SESSION",null);
+                browser.putExtras(tabs);
+                startActivity(browser);
+                error = "Не удалось получить ответ браузера.";
+                SignInAttempt.Exchange x = attempt.await();
+                if (generation != id) return;
+                show(id,() -> page("Проверяем аккаунт…"));
+                error = "Не удалось подтвердить вход. Проверьте сеть и время на устройстве.";
+                JSONObject record = Session.exchange(x,previous == null ? null : previous.getString("sub"));
+                if (generation != id) {
+                    Session.revoke(record);
+                    return;
+                }
+                error = "Не удалось сохранить подключение на устройстве.";
+                vault.save(record);
+                show(id,() -> load("Аккаунт подтверждён."));
+            } catch (SignInAttempt.Rejected e) {
+                show(id,() -> load(e.denied ? "Вы отказали в доступе." : "Ответ авторизации отклонён."));
+            } catch (SocketTimeoutException e) {
+                show(id,() -> load("Время ожидания истекло. Попробуйте ещё раз."));
+            } catch (Exception e) {
+                final String status = error;
+                show(id,() -> load(status));
+            } finally { pending = null; }
+        });
+    }
+
+    private void disconnect(JSONObject record) {
+        int id = ++generation;
+        page("Отключаем аккаунт…");
+        IO.execute(() -> {
+            boolean revoked = false;
+            try {
+                if (record != null) { Session.revoke(record); revoked = true; }
+            } catch (Exception ignored) {}
+            final String result = revoked ? "Аккаунт отключён." :
+                "Данные удалены с телефона. Отзыв доступа не подтверждён. Проверьте разрешения в ChatGPT.";
+            try { vault.clear(); show(id,() -> load(result)); }
+            catch (Exception e) { show(id,() -> load("Не удалось завершить очистку.")); }
+        });
+    }
+
+    private void cancel() {
+        ++generation;
+        SignInAttempt a = pending;
+        if (a != null) try { a.close(); } catch (Exception ignored) {}
+    }
+    @Override protected void onDestroy() { cancel(); super.onDestroy(); }
+}
