@@ -1,0 +1,62 @@
+#sheet:has(.catalogSearch){height:91dvh}
+#body:has(.catalogSearch){display:flex;flex-direction:column;overflow:hidden;padding:0 14px 12px}
+#body .catalogSearch{margin:14px 0 4px;flex:none;padding:12px 14px}
+.catalogTabs{display:flex;overflow-x:auto;scrollbar-width:none;gap:6px;flex:none;align-items:center;padding:8px 0 10px}
+.catalogTabs button.link{font-size:13px;white-space:nowrap;min-height:38px;color:#d5cfe4;background:#403b53;padding:8px 13px;border-radius:22px;margin:0}
+.catalogTabs button[aria-pressed=true]{background:#8165f5;color:white;font-weight:600}
+.foodList{overflow-y:auto;min-height:0;overscroll-behavior:contain;padding-bottom:20px}
+.catalogCreate{flex:none;margin:0 0 12px}
+#body .catalogCreate button.link{background:#51437d;color:#f5f4fa;font-size:14px}
+.foodRow{display:flex;align-items:center;background:#242232;border-radius:14px;gap:8px;margin-bottom:8px;padding:6px 10px 6px 14px}
+.foodMain{display:block;flex:1;text-align:left;padding:6px 0;overflow-wrap:anywhere}
+.foodMain b{display:block;font-size:15px}
+.foodMain small{margin-top:2px}
+.foodRow .addFood,.foodRow .partRemove{width:44px;min-height:44px;color:#d4c8ff;border-radius:50%;background:#433966}
+.foodRow .partRemove{background:none;color:#bbb5ce}
+.foodRow .addFood svg{color:inherit;width:20px;height:20px}
+.catalogEmpty{text-align:center;padding:36px 14px 18px}
+.catalogEmpty b{font-size:17px}
+.wrap,.parts span,#body p{overflow-wrap:anywhere}
+.parts{margin:12px 0}
+.parts .line{padding:8px 0;border-bottom:1px solid #ffffff14}
+.parts small{flex:none}
+#body .notice,#catalogError:not(:empty){background:#403850;padding:12px;color:#e9dcff;border-radius:10px}
+#recipeTotal{margin:12px 0}
+#recipeParts{margin:8px 0 12px}
+@media(max-height:430px){#sheet:has(.catalogSearch){height:98dvh}#body:has(.catalogSearch){display:block;overflow:auto}.foodList{overflow:visible}}
+@media(min-height:550px){
+ .catalogTabs{flex-wrap:wrap;overflow:visible}
+ .catalogTabs button.link{flex:1 0 auto;padding:7px 11px}
+}
+.scanSearch{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:8px;flex:none}
+.scanButton{background:#51437d;color:#eeeaff;border-radius:12px;margin-top:10px}
+.scanButton svg{width:26px;height:26px}
+.scanView{position:relative;isolation:isolate;background:#181721;overflow:hidden;aspect-ratio:1.95;border-radius:18px}
+.scanView video{display:block;width:100%;height:100%;object-fit:cover}
+.aim{position:absolute;inset:20% 7%;border:2px solid #c3b4ff;border-radius:14px;box-shadow:0 0 0 100vw #10101b70}
+.aim:after{content:'';position:absolute;top:50%;left:5%;width:90%;height:2px;background:#63e4b7;box-shadow:0 0 8px #63e4b7}
+#scanError{color:#ffadd3}
+#scanHint{font-size:14px;text-align:center}
+.packOptions:not(:empty){display:grid;grid-template-columns:1fr 1fr 1fr 2.4fr;gap:5px;margin:10px 0 14px}
+.packChoice{border-radius:12px;background:#494060;color:#f0ecff;font-size:15px}
+.packChoice:last-child{font-size:13px}
+.zoomControls:not([hidden]){display:flex;justify-content:center;gap:8px;margin-top:10px}
+.zoomChoice{min-width:64px;min-height:44px;border-radius:24px;background:#423e55;font-weight:600}
+.zoomChoice[aria-pressed=true]{color:#fff;background:#7659df}
+.focusRing{position:absolute;pointer-events:none;border:2px solid #ffde78;width:52px;height:52px;border-radius:12px;transform:translate(-50%,-50%);opacity:0;transition:opacity .16s}
+.focusRing.show{opacity:1}
+.cameraTools:not([hidden]){display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+#body .cameraTools button.link{flex:1 1 132px;margin:0;padding:8px 12px;background:#51437d;color:white;font-size:14px;border-radius:14px}
+#body .cameraTools [hidden]{display:none}
+.cameraPreview{width:100%;height:100%;object-fit:cover;display:block}
+.cameraPreview[hidden],.scanView video[hidden],.cameraMode[hidden]{display:none}
+#body .cameraMode{color:#c8b9ff;text-align:center;font-size:13px;margin-top:8px}
+#body .cameraTools button:first-child{background:#7859e8}
+.labelStep{display:flex;align-items:flex-start;gap:12px;margin:17px 0 12px}
+.labelStep span{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#51437d;color:#e3daff;font-weight:700}
+.labelStep small{display:block;margin-top:4px;line-height:1.45}
+.copyLabel{background:#51437d;color:#fff;width:100%;border-radius:13px;font-weight:600;margin-bottom:6px}
+.labelText{width:100%;font:inherit;color:inherit;background:#211f2d;padding:12px;min-height:96px;max-height:28dvh;resize:vertical;border-radius:12px;border:1px solid #554f6a}
+.labelText:focus{outline:2px solid #ae98ff}
+.labelText[hidden]{display:none}
+#body .notice.wrap{font-size:14px;line-height:1.5;margin:12px 0}

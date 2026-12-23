@@ -1,0 +1,163 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>CalSnap · Профиль и цели</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191723;color:#f5f4fa;font:15px/1.45 system-ui,sans-serif;color-scheme:dark;font-variant-numeric:tabular-nums}
+main{width:min(920px,100%);margin:auto;padding:24px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{margin-bottom:20px}strong{font-size:23px;letter-spacing:-1px}em{color:#ae97ff;font-style:normal}h1{font-size:27px;letter-spacing:-.7px;margin:6px 0 20px}h2{font-size:18px;margin:0 0 14px}small,label,p{color:#c1bcd2;font-size:13px}p{margin:10px 0 0}article{padding:20px;background:#2d2a3d;border-radius:20px;margin-bottom:14px}label{display:block}input,select,button{font:inherit;font-size:15px;color:inherit;background:#211f2d;border:1px solid transparent;border-radius:12px;min-width:0;min-height:48px;padding:10px;width:100%}input,select{margin-top:5px;color:#faf8ff}button{cursor:pointer;background:#403955;font-weight:600}button:disabled{opacity:.5;cursor:default}button:hover:enabled{filter:brightness(1.13)}:focus-visible{outline:2px solid #b19dff}button.link{color:#cabaff;background:transparent;width:auto;padding:4px;font-size:14px}.grid,.pair,.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pair{gap:12px;margin-bottom:14px;align-items:end}.tabs{display:flex;background:#211f2d;border-radius:14px;padding:4px;margin-bottom:16px}.tabs button{background:transparent;color:#bbb5cf;font-size:14px}.tabs [aria-pressed=true]{background:#55448b;color:white}.hero{background:linear-gradient(120deg,#40365f,#302b46);border:1px solid #594d7b}.hero input#goal{background:transparent;border-radius:0;border-bottom:1px solid #776a96;font-size:36px;font-weight:700;color:#ffad66;letter-spacing:-1px;padding:0;min-width:0;margin:0;width:100%}.num{display:flex;align-items:baseline;gap:10px}.num span{white-space:nowrap;color:#e4def4}#save{background:#8064f5;min-height:54px;margin-top:16px}.line{padding:11px 0;border-bottom:1px solid #ffffff15}.line b{color:#faf8ff}.line:last-child{border:0}.trio label:nth-child(1){color:#42bde8}.trio label:nth-child(2){color:#f4d35e}.trio label:nth-child(3){color:#f18bc0}.trio input{color:inherit;font-weight:bold}.record{display:flex;text-align:left;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;background:#37334a}.record small{display:block;font-weight:400}.record b{color:#ffbd82}#status{color:#bce6db}#warning{color:#e0d6ff}#details{margin-top:12px}#details:empty{display:none}#storage{text-align:center} [hidden]{display:none!important}
+@media(max-width:720px){body{background:#211f2d}main{max-width:500px;padding:16px}.grid{display:block}article{padding:16px}h1{font-size:24px}header{margin-bottom:8px}}
+</style>
+<main><header><strong>Cal<em>Snap</em></strong><small>Профиль　 /　 Этап 2</small></header>
+<h1>Профиль и цели</h1>
+<div class="grid"><div>
+<article><h2>Как задать цель</h2>
+<div class="tabs"><button id="auto" aria-pressed="true">По профилю</button><button id="manual" aria-pressed="false">Вручную</button></div>
+<div id="fields">
+<div class="pair"><label>Вариант формулы<select id="sex"><option value="">Выбрать</option><option value="m">Мужской</option><option value="f">Женский</option></select></label><label>Возраст, лет<input id="age" inputmode="numeric" placeholder="—"></label>
+<label>Рост, см<input id="height" inputmode="decimal" placeholder="—"></label><label>Вес, кг<input id="mass" inputmode="decimal" placeholder="—"></label></div>
+<label>Целевой вес, кг<input id="target" inputmode="decimal" placeholder="Необязательно"></label>
+<p>Целевой вес нужен для отслеживания прогресса. В расчёте используется текущий вес.</p>
+<label style="margin-top:14px">Активность<select id="activity"><option value="">Выберите уровень</option><option value="1.2">Минимальная · 1,2</option><option value="1.375">Низкая · 1,375</option><option value="1.55">Средняя · 1,55</option><option value="1.725">Высокая · 1,725</option><option value="1.9">Очень высокая · 1,9</option></select></label>
+<p id="activityNote"></p>
+<div class="row"><button id="example" class="link">Подставить пример из ТЗ</button></div>
+<small>Ориентировочный расчёт по Миффлину — Сан Жеору доступен с 18 лет. Это оценка, а не медицинское назначение.</small>
+</div><p id="manualNote" hidden>Введите дневную цель в ккал. Параметры профиля для этого не требуются.</p></article>
+<article id="estimate"><h2>Расчёт нормы</h2>
+<div class="row line"><small>Расход в покое</small><b id="rest">—</b></div>
+<div class="row line"><small>Поддержание веса</small><b id="norm">—</b></div>
+<div class="row line"><small>90% от нормы</small><b id="default">—</b></div>
+<p id="details"></p>
+</article></div>
+<div><article class="hero"><h2>Цель на день</h2>
+<label for="goal">Фиксированное значение</label><div class="num"><input id="goal" inputmode="numeric" placeholder="—"><span>ккал / день</span></div>
+<p id="basis"></p>
+<div id="adjust"><div class="row" style="margin:14px 0 8px"><label for="percent">Поправка к норме, %</label><button class="link" id="reset">Вернуть 90%</button></div>
+<div class="pair"><input id="percent" inputmode="text" value="-10" aria-label="Поправка в процентах"><button id="apply">Применить</button></div></div>
+<small>После сохранения цель останется прежней при изменении веса. Для пересчёта выберите дату и сохраните новое значение.</small></article>
+<article><h2>БЖУ на день</h2>
+<label>Вариант питания<select id="diet">
+<option value="base">Без диеты</option>
+<option value="low">Низкоуглеводная</option>
+<option value="protein">Белковая</option>
+<option value="custom">Свои значения</option>
+</select></label>
+<p id="dietNote"></p>
+<div id="ratio" style="display:flex;border-radius:6px;overflow:hidden;height:7px;margin:12px 0"><i style="background:#42bde8"></i><i style="background:#f4d35e"></i><i style="background:#f18bc0"></i></div>
+<details id="baseline"><summary style="cursor:pointer;padding:8px 0;color:#dacfff">Свои исходные нормы БЖУ</summary>
+<div class="trio"><label>Белки, г<input id="bp" inputmode="decimal" placeholder="—"></label><label>Жиры, г<input id="bf" inputmode="decimal" placeholder="—"></label><label>Углеводы, г<input id="bc" inputmode="decimal" placeholder="—"></label></div>
+<p>Введите три исходных значения до снижения. Если оставить их пустыми, возьмём доли 15 / 30 / 55% от калорийности.</p></details>
+<button class="link" id="recalc">Пересчитать БЖУ</button>
+<div class="trio"><label>Белки, г<input id="p" inputmode="decimal" placeholder="—"></label><label>Жиры, г<input id="f" inputmode="decimal" placeholder="—"></label><label>Углеводы, г<input id="c" inputmode="decimal" placeholder="—"></label></div>
+<p id="macroInfo">Можно оставить пустыми.</p><p>Это примеры распределения энергии. Любое число можно изменить. При лечебном питании используйте согласованные со специалистом цели.</p></article>
+<article><label>Цель действует с<input type="date" id="from"></label><p id="current"></p><p id="warning" role="status"></p><button id="save">Сохранить цель</button><p id="status" role="status"></p></article></div></div>
+<article><div class="row"><h2>История целей</h2><button class="link" id="fresh">Новая цель</button></div><div id="records"></div></article>
+<p id="storage">Данные сохраняются только в этом браузере. Отправки в сеть нет.</p></main>
+<script>
+const $=id=>document.getElementById(id)
+const ids=['sex','age','height','mass','target','activity','goal','percent','p','f','c','from','diet','bp','bf','bc']
+const value=k=>$(k).value.trim()
+const read=k=>/^[+-]?\d+([.,]\d+)?$/.test(value(k))?Number(value(k).replace(',','.')):NaN
+const positive=n=>Number.isFinite(n)&&n>0
+const fmt=(n,d=0)=>n.toLocaleString('ru-RU',{maximumFractionDigits:d})
+const energy=n=>positive(n)?fmt(n)+' ккал':'—'
+const today=()=>{const t=new Date();return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const date=s=>s.split('-').reverse().join('.')
+const key='calsnap.profile.v2'
+let fixedMacros=false,rows=[],manual=false,locked=false,source='90%',factor=-10,temporary=false
+try{const data=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(data))throw Error();rows=data}
+catch{temporary=true;$('storage').textContent='Хранилище недоступно. Данные останутся только до закрытия страницы.'}
+function on(day){return rows.find(r=>r.from<=day)}
+function estimate(){
+ const age=read('age'),h=read('height'),w=read('mass'),a=read('activity')
+ if(Number.isFinite(age)&&age<18)return {error:'До 18 лет доступен ручной ввод цели.'}
+ if(!Number.isInteger(age)||!positive(h)||!positive(w)||!value('sex')||!positive(a))return {error:'Выберите вариант формулы и активность, укажите возраст в полных годах, рост и вес.'}
+ const rest=10*w+6.25*h-5*age+(value('sex')==='m'?5:-161),norm=rest*a
+ if(!positive(norm)||!Number.isSafeInteger(Math.round(norm))||norm<1)return {error:'Проверьте параметры профиля.'}
+ return {rest,norm}
+}
+
+const presets={base:[15,30,55],low:[20,60,20],protein:[30,30,40]}
+const titles={base:'Без диеты',low:'Низкоуглеводная',protein:'Белковая',custom:'Свои значения'}
+function macros(goal,norm){
+ const diet=value('diet'),ratios=presets[diet],base=['bp','bf','bc']
+ const own=diet==='base'&&base.some(k=>value(k))
+ const valid=base.every(k=>Number.isFinite(read(k))&&read(k)>=0)
+ $('baseline').hidden=diet!=='base';$('ratio').hidden=!ratios||own;$('recalc').hidden=!ratios
+ if(fixedMacros)$('ratio').hidden=true
+ if(ratios)ratios.forEach((v,i)=>$('ratio').children[i].style.width=v+'%')
+ let note=own?'Каждая исходная норма уменьшается на 10%.':ratios?'Белки '+ratios[0]+'% · жиры '+ratios[1]+'% · углеводы '+ratios[2]+'%.':'Укажите нужные значения в граммах.'
+ if(diet==='base'&&!own&&!fixedMacros)note+=!manual&&norm&&goal===Math.round(norm*.9)?' Все показатели снижены на 10% от поддержания.':' Доли рассчитаны от выбранной цели без повторного снижения.'
+ if(fixedMacros&&ratios)note='Граммы зафиксированы. Для нового расчёта нажмите «Пересчитать БЖУ».'
+ $('dietNote').textContent=note
+ if(!fixedMacros&&ratios){
+ const kcal=diet==='base'&&!manual&&norm&&goal===Math.round(norm*.9)?norm*.9:goal
+ ;['p','f','c'].forEach((k,i)=>{
+ const n=own?(valid?read(base[i])*.9:NaN):positive(kcal)?kcal*ratios[i]/100/[4,9,4][i]:NaN
+ $(k).value=Number.isFinite(n)?String(Math.round((n+1e-10)*10)/10).replace('.',','):''
+ })
+ }
+ return own&&!valid?'Заполните три исходные нормы БЖУ или очистите все три поля.':''
+}
+function draw(){
+ const {rest,norm,error}=estimate(),g=$('goal')
+ $('auto').setAttribute('aria-pressed',String(!manual));$('manual').setAttribute('aria-pressed',String(manual))
+ for(const k of ['fields','estimate','adjust'])$(k).hidden=manual
+ $('manualNote').hidden=!manual
+ $('activityNote').textContent=['','Преимущественно сидячий день.','Немного ходьбы и лёгкая нагрузка.','Регулярные тренировки или активные дни.','Частые интенсивные нагрузки.','Тяжёлая физическая работа и интенсивные нагрузки.'][$('activity').selectedIndex]
+ $('rest').textContent=energy(rest);$('norm').textContent=energy(norm);$('default').textContent=energy(norm*.9)
+ $('details').textContent=error||'Поддержание = расход в покое × '+fmt(read('activity'),3)+'.'
+ if(!manual&&!locked)g.value=norm?String(Math.round(norm*.9)):''
+ const goal=read('goal'),pct=read('percent')
+ $('apply').disabled=!norm||!positive(norm*(1+pct/100))||Math.round(norm*(1+pct/100))<1
+ $('reset').disabled=!norm
+ $('basis').textContent=manual?'Ручной ввод':!locked?'Предложение · 90% от нормы':positive(goal)&&norm?'Фиксированная цель · '+fmt(100*goal/norm,1)+'% от текущей нормы':'Введите свою цель в ккал'
+ const macroError=macros(goal,norm)
+ const keys=['p','f','c'],[p,f,c]=keys.map(read),total=p*4+f*9+c*4
+ $('macroInfo').textContent=Number.isFinite(total)&&positive(goal)?'По БЖУ получается '+fmt(total,1)+' ккал.'+(Math.abs(total-goal)>(fixedMacros?0.00001:1.35)?' Цель в ккал сохраняется отдельно.':''):'Можно оставить пустыми. Для них будет показан только факт.'
+ const from=value('from'),v=on(from)
+ $('current').textContent=!v?'На эту дату цель ещё не задана.':v.from===from?'Уже есть цель '+energy(+v.goal)+'. Сохранение заменит её.':'На эту дату действует цель '+energy(+v.goal)+' с '+date(v.from)+'.'
+ let warn=macroError||(!manual&&error)||(!manual&&value('target')&&!positive(read('target'))&&'Проверьте целевой вес.')||(!from&&'Выберите дату начала.')||((!Number.isSafeInteger(goal)||goal<1)&&'Укажите целое положительное число ккал.')||(keys.some(k=>value(k)&&(!Number.isFinite(read(k))||read(k)<0))&&'Проверьте значения БЖУ.')||''
+ $('warning').textContent=warn;$('save').disabled=!!warn
+}
+function historyList(){
+ $('records').replaceChildren()
+ if(!rows.length)$('records').textContent='Сохранённые цели появятся здесь.'
+ for(const r of rows){
+ const button=document.createElement('button');button.className='record'
+ const label=document.createElement('span'),sub=document.createElement('small'),n=document.createElement('b')
+ label.textContent='С '+date(r.from);sub.textContent=titles[r.diet]+' · '+r.source+' · '+['p','f','c'].map(k=>r[k]||'—').join(' / ')+' г';label.append(sub);n.textContent=energy(+r.goal)
+ button.append(label,n);button.onclick=()=>{loadRow(r,r.from);window.scrollTo(0,0)};$('records').append(button)
+ }}
+function loadRow(r,day){
+ for(const k of ids)$(k).value=r?.[k]??(k==='percent'?'-10':'')
+ $('diet').value=r?.diet||'base';fixedMacros=!!r;$('from').value=day;manual=!!r?.manual;locked=!!r;source=r?.source||'90%';factor=r?.factor??-10;$('status').textContent='';draw()
+}
+function adjust(p){
+ const n=estimate().norm;if(!n)return
+ 
+ $('percent').value=String(p);factor=p;locked=p!==-10;source=p===-10?'90%':'Поправка '+fmt(p,3)+'%'
+ $('goal').value=String(Math.round(n*(1+p/100)));$('status').textContent='';draw()
+}
+$('reset').onclick=()=>adjust(-10)
+$('apply').onclick=()=>adjust(read('percent'))
+$('manual').onclick=()=>{manual=true;locked=true;source='Вручную';$('status').textContent='';draw()}
+$('auto').onclick=()=>{if(manual){manual=false;locked=!!value('goal');source=locked?'Вручную':'90%'}draw()}
+$('example').onclick=()=>{for(const [k,v] of Object.entries({age:30,height:180,mass:80,sex:'m',activity:1.2}))$(k).value=v;draw()}
+$('recalc').onclick=()=>{fixedMacros=false;$('status').textContent='';draw()}
+for(const k of ids)$(k).oninput=()=>{
+ if(['p','f','c'].includes(k))fixedMacros=true
+ if(['diet','bp','bf','bc'].includes(k))fixedMacros=false
+ if(k==='goal'){locked=true;source='Вручную';factor=null}$('status').textContent='';draw()}
+$('fresh').onclick=()=>{loadRow(on(today()),today());window.scrollTo(0,0)}
+$('save').onclick=()=>{
+ draw();if($('save').disabled)return
+ const r=Object.fromEntries(ids.map(k=>[k,value(k)]))
+ r.goal=String(read('goal'))
+ if(rows.some(x=>x.from===r.from)&&!confirm('Заменить цель с '+date(r.from)+'?'))return
+ Object.assign(r,{manual,source:manual?'Вручную':source,factor:manual?null:factor,version:1})
+ r.percent=String(r.factor??-10)
+ rows=[r,...rows.filter(x=>x.from!==r.from)].sort((a,b)=>b.from.localeCompare(a.from))
+ try{if(!temporary)localStorage.setItem(key,JSON.stringify(rows))}catch{temporary=true;$('storage').textContent='Данные доступны только до закрытия страницы.'}
+ locked=true;fixedMacros=true;historyList();draw();$('status').textContent=(temporary?'В этой вкладке установлено ':'Сохранено ')+energy(+r.goal)+' с '+date(r.from)+'.'
+}
+loadRow(on(today()),today());historyList()
+</script></html>
